@@ -71,7 +71,7 @@ the addon.
 - **SDK stubs.** zig ships the macOS libc headers and `libSystem.tbd`, but no frameworks.
   `scripts/macho/sdk-stubs` has `.tbd` link stubs for the three frameworks the build needs,
   with real install names (see its README). Final links use `-dead_strip_dylibs`.
-- **GLib without gio** (`patches/sysroot/glib-2.88.0-darwin-skip-gio.patch`). gio needs
+- **GLib without gio** (`patches/sysroot/glib-2.88.4-darwin-skip-gio.patch`). gio needs
   resolver headers and libresolv, which zig lacks. QEMU (built without system emulators),
   ksmbd-tools and anyfs use only glib and gthread.
 - **No libuuid** in the macOS sysroot. Nothing links it, and its ELF alias doesn't build for

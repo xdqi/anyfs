@@ -37,9 +37,9 @@ ZSTD_SHA=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
 FFI_V=3.5.2
 FFI_URL="https://github.com/libffi/libffi/releases/download/v$FFI_V/libffi-$FFI_V.tar.gz"
 FFI_SHA=f3a3082a23b37c293a4fcd1053147b371f2ff91fa7ea1b2a52e335676bac82dc
-GLIB_V=2.88.0
+GLIB_V=2.88.4
 GLIB_URL="https://download.gnome.org/sources/glib/${GLIB_V%.*}/glib-$GLIB_V.tar.xz"
-GLIB_SHA=3546251ccbb3744d4bc4eb48354540e1f6200846572bab68e3a2b7b2b64dfd07
+GLIB_SHA=25fd169f3b2f91fe2391ad297883ce0fcf30c69fc789ffd1c9672d1332b1c5a8
 # util-linux: the wasm recipe builds the peru checkout (paths.util_linux) and
 # checks it is at UL_V; the linux recipe uses the release tarball, which ships
 # a generated configure.

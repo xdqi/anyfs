@@ -111,7 +111,7 @@ objc_link_args = ['-L$SYSROOT/lib']
 [properties]
 pkg_config_libdir = ['$SYSROOT/lib/pkgconfig']
 needs_exe_wrapper = true
-# Read by patches/sysroot/glib-2.88.0-darwin-skip-gio.patch.
+# Read by patches/sysroot/glib-$GLIB_V-darwin-skip-gio.patch.
 anyfs_skip_gio = true
 
 [host_machine]
@@ -207,7 +207,7 @@ build_glib() {
     fetch "$GLIB_URL" "$GLIB_SHA" "$WORK/glib-$GLIB_V.tar.xz"
     unpack "$WORK/glib-$GLIB_V.tar.xz" "glib-$GLIB_V"
     cd "$WORK/glib-$GLIB_V"
-    apply_patch . glib-2.88.0-darwin-skip-gio.patch
+    apply_patch . "glib-$GLIB_V-darwin-skip-gio.patch"
     meson setup _build --cross-file "$WORK/cross.ini" \
         -Dprefix="$SYSROOT" -Dlibdir=lib \
         -Dbuildtype=release \

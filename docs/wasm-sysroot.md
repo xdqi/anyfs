@@ -12,9 +12,11 @@ the mingw toolchain, with three roles:
 | Installer / integrity check | pacman | `scripts/fetch_wasm_sysroot.sh` + manifest-completeness check |
 
 `scripts/fetch_wasm_sysroot.sh` downloads the release tarball into
-`<repo>/.toolchain/wasm-sysroot/` (gitignored). It short-circuits if every
-manifest lib is already present, and re-validates the manifest after
-extraction. `scripts/lib/config.sh` auto-prefers that location when
+`<repo>/.toolchain/wasm-sysroot/` (gitignored). It reuses an installation
+when its release tag matches and every library in the manifest is present.
+It checks the library list again after extraction. Changing a source pin
+only affects new builds until the updated sysroot is published and selected
+by `WASM_SYSROOT_TAG`. `scripts/lib/config.sh` auto-prefers that location when
 `paths.wasm_sysroot` is unset/empty; an explicit `build.user.toml` value
 always wins.
 
@@ -22,15 +24,17 @@ always wins.
 
 | Target | Library dependencies come from |
 |---|---|
-| linux-amd64 | apt packages (distro `-dev` packages) |
+| linux-amd64 | static sysroot built by `scripts/build_linux_sysroot.sh` |
+| macOS | per-architecture static sysroots built by `scripts/build_macos_sysroot.sh` |
 | mingw32 / mingw64 | msys.kosaka.moe pacman repo (msys2-cross packages) |
 | wasm | this tarball (`fetch_wasm_sysroot.sh`) |
 
 ## Version-bump procedure
 
-1. Edit the version pins (`*_V` / `*_URL` / `*_SHA`) in
-   `scripts/build_wasm_sysroot.sh`, and update
-   `scripts/lib/wasm_sysroot.manifest` if the lib set or pins change.
+1. Edit the shared version pins (`*_V` / `*_URL` / `*_SHA`) in
+   `scripts/lib/sysroot_sources.sh` and update `scripts/lib/wasm_sysroot.manifest`.
+   For a GLib update, check both versioned patches in `scripts/lib/` and
+   `patches/sysroot/` against the new tarball and rename them to match `GLIB_V`.
 2. Dispatch `.github/workflows/wasm-sysroot.yml` with a new tag
    (`wasm-sysroot-rN`). The workflow rebuilds from source — the recipe's
    built-in manifest parity check is the acceptance gate — and publishes the
@@ -43,7 +47,7 @@ Both were reverse-engineered from the known-good hand-built sysroot and are
 applied by the recipe (see the comments in `build_glib()` in
 `scripts/build_wasm_sysroot.sh`):
 
-1. **`scripts/lib/glib-2.88.0-emscripten-fd-query-path.patch`** — Emscripten
+1. **`scripts/lib/glib-2.88.4-emscripten-fd-query-path.patch`** — Emscripten
    port patch applied to the glib tree before `meson setup` (rationale in the
    patch header).
 2. **config.h post-edit** — Emscripten's libc *declares* `posix_spawn{,p}`

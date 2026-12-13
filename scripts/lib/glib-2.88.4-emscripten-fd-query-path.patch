@@ -1,4 +1,4 @@
-# glib 2.88.0 emscripten port patch, applied by scripts/build_wasm_sysroot.sh.
+# GLib Emscripten port patch, applied by scripts/build_wasm_sysroot.sh.
 # glib-unix.c's g_unix_fd_query_path() has per-platform implementations and
 # a hard #error fallback; emscripten has no F_GETPATH / /proc/self/fd, so
 # report G_FILE_ERROR_NOSYS like the HURD branch does. This is the same

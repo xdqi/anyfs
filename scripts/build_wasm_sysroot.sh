@@ -163,7 +163,7 @@ build_libffi() {
 }
 
 # ---------------------------------------------------------------------------
-# glib 2.88.0 — meson cross build. Also produces:
+# GLib — Meson cross build. Also produces:
 #   * libpcre2-{8,16,32,posix}.a + libpcre2-{8,16,32}.pc via the forced
 #     pcre2 10.46 subproject fallback (pin lives in glib's
 #     subprojects/pcre2.wrap: source_hash 15fbc5ab...299f, wrapdb 10.46-1;
