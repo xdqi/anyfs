@@ -30,7 +30,7 @@ git module linux:
 
 git module qemu:
   url: https://gitlab.com/qemu-project/qemu.git
-  rev: 98b060da3a4f92b2a994ead5b16a87e783baf77c  # tag v11.0.0 (annotated tag dereferenced to commit)
+  rev: 19def23adfcece2bc138cda371aa08299d574fe4  # tag v11.0.5 (annotated tag dereferenced to commit)
 
 git module util-linux:
   url: https://github.com/util-linux/util-linux.git

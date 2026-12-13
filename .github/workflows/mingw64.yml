@@ -19,7 +19,7 @@ name: mingw64
 #               xdqi/lkl@lkl-win64-6.18 clone. The LLP64 / page-folio fixes
 #               from the win64 port are merged into the unified lkl-anyfs
 #               branch; see peru.yaml for the pinned SHA.)
-# QEMU:        deps/qemu   (via peru — v11.0.0 pinned SHA)
+# QEMU:        deps/qemu   (see peru.yaml for the pinned release and SHA)
 # ksmbd-tools: deps/ksmbd-tools (via peru; source-only — anyfs-ksmbd compiles
 #               selected .c files directly; the userspace binaries aren't shipped)
 # util-linux:  deps/util-linux  (via peru; source-only for libblkid mingw build)

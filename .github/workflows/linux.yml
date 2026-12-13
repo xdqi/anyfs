@@ -12,7 +12,7 @@ name: linux
 #
 # LKL kernel:  deps/linux  (via peru — xdqi/lkl@lkl-anyfs, unified ref for
 #               linux-amd64 + mingw64 + wasm; see peru.yaml for pinned SHA)
-# QEMU:        deps/qemu   (via peru — v11.0.0 pinned SHA)
+# QEMU:        deps/qemu   (see peru.yaml for the pinned release and SHA)
 # ksmbd-tools: deps/ksmbd-tools (via peru — pinned SHA)
 #
 # The `net/sunrpc/svc.c` rpcbind guard is applied by gen_lkl_config.sh itself
