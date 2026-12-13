@@ -187,7 +187,7 @@ build_libffi() {
 
 build_libiconv() {
     echo "=== libiconv $ICONV_V ==="
-    fetch "$ICONV_URL" "$ICONV_SHA" "$WORK/libiconv-$ICONV_V.tar.gz"
+    fetch "$ICONV_URL" "$ICONV_SHA" "$WORK/libiconv-$ICONV_V.tar.gz" "$ICONV_MIRROR"
     unpack "$WORK/libiconv-$ICONV_V.tar.gz" "libiconv-$ICONV_V"
     cd "$WORK/libiconv-$ICONV_V"
     CFLAGS="$CFLAGS_BASE" ./configure "${autoconf_host[@]}" \

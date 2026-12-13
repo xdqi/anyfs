@@ -84,6 +84,7 @@ CURL_SHA=f7ef3ae8a22e521f289803fe93543eb64c329b58aa73a9e224dfd915a2a5f4f7
 # stub for); GLib needs one.
 ICONV_V=1.18
 ICONV_URL="https://ftp.gnu.org/pub/gnu/libiconv/libiconv-$ICONV_V.tar.gz"
+ICONV_MIRROR="https://mirrors.kernel.org/gnu/libiconv/libiconv-$ICONV_V.tar.gz"
 ICONV_SHA=3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8
 # macFUSE: only its libfuse3 headers and a link stub of libfuse3 are taken
 # (build_macos_sysroot.sh --only=macfuse); users install macFUSE themselves.
