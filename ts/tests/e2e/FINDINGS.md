@@ -1070,3 +1070,24 @@ clock event device. Shutdown disarms it, cancels pending callbacks and waits for
 running callbacks. The rearm test fired once and returned. The rebuilt DLL
 passed 40 NTFS and 40 APFS reads under Wine, including process exit and image
 hash checks. Native Windows remains unverified.
+
+## F24 — Win64 scheduler jump buffers can break after a copy (High)
+
+On `5437bb4` the packaged Windows app exited with code 127 twice during the
+native smoke test, after the kernel console warning and before the first QEMU
+open. The same app read the full 3 MiB fixture under Wine. Investigation
+uncovered a reproducible problem in the Win64 scheduler path.
+
+LKL's `__switch_to()` copies `sched_jb` to the stack before waking the next
+task. `struct lkl_jmp_buf` requires only 8-byte alignment, but the Win64 host
+rounded the address up to a 16-byte boundary separately on save and restore.
+If the copy has different alignment, the saved registers move by eight bytes
+relative to the restore address. `tests/wine/jump-copy.c` reproduced an access
+violation with the distributed DLL under Wine 10.
+
+`patches/linux/mingw/02-win64-jump-buffer.patch` uses the paired compiler
+builtins on x86-64 Windows. The saved state starts at a fixed offset and the
+compiler preserves the nonvolatile registers in the active host stack frame.
+All four source and destination alignment combinations passed with the new
+DLL. Six consecutive packaged Electron runs under Wine read the expected
+bytes, verified the SHA-256 and returned zero from `kernelHalt()`.

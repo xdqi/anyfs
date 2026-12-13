@@ -1,0 +1,46 @@
+Subject: [PATCH] lkl: keep Win64 scheduler jump buffers valid across copies
+
+The host operations receive an eight-byte aligned buffer. The scheduler
+copies it before resuming, so a new address can change the offset chosen
+by get_jmp_buf(). On x86-64 MinGW use the paired compiler builtins to
+keep the saved state at offset zero and avoid CRT stack unwinding.
+
+---
+diff --git a/tools/lkl/lib/jmp_buf.c b/tools/lkl/lib/jmp_buf.c
+--- a/tools/lkl/lib/jmp_buf.c
++++ b/tools/lkl/lib/jmp_buf.c
+@@ -1,4 +1,29 @@
+ // SPDX-License-Identifier: GPL-2.0
++#if defined(_WIN64) && defined(__x86_64__)
++#include <stdint.h>
++#include <lkl_host.h>
++
++/*
++ * __switch_to() copies sched_jb to a local before waking the next task.
++ * The copy can have a different alignment modulo 16. Rounding the pointer
++ * at each end can therefore restore the wrong bytes. Use the compiler's
++ * fixed-offset buffer and leave nonvolatile registers on the saving stack.
++ * Both operations run inside the same active jmp_buf_set() call.
++ */
++void jmp_buf_set(struct lkl_jmp_buf *jmpb, void (*f)(void))
++{
++	_Static_assert(sizeof(intptr_t[5]) <= sizeof(jmpb->buf),
++		       "lkl_jmp_buf is too small");
++	if (!__builtin_setjmp((intptr_t *)jmpb->buf))
++		f();
++}
++
++void jmp_buf_longjmp(struct lkl_jmp_buf *jmpb, int val)
++{
++	/* Only the distinction between initial entry and resumption matters. */
++	__builtin_longjmp((intptr_t *)jmpb->buf, 1);
++}
++#else
+ #ifdef _WIN64
+ /*
+  * The Win64 longjmp() unwinds the stack with RtlUnwindEx(), which fails when
+@@ -33,3 +58,4 @@
+ {
+ 	longjmp(*get_jmp_buf(jmpb), val);
+ }
++#endif

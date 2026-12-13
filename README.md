@@ -186,7 +186,9 @@ scripts/build_lkl.sh --targets=linux-amd64
 ```
 
 `gen_lkl_config.sh` adds the NFS rpcbind guard and selects the Windows timer
-fix for MinGW. `gen_lkl_config_wasm.sh` applies the Wasm syscall, linker, XFS
+and Win64 scheduler jump buffer fixes for MinGW. The standalone probes in
+`tests/wine/timer-rearm.c` and `tests/wine/jump-copy.c` exercise the built DLL.
+`gen_lkl_config_wasm.sh` applies the Wasm syscall, linker, XFS
 and console patches. For [macOS](docs/macos.md), run
 `scripts/oot_fs.sh stage --macho` before building the host library.
 Darwin and Wasm share the pthread
