@@ -88,7 +88,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: deps
-          key: deps-${{ hashFiles('peru.yaml') }}
+          key: deps-${{ hashFiles('peru.yaml', 'patches/linux/**') }}
       - name: Restore OOT FS sources
         id: cache-oot
         uses: actions/cache/restore@v4
@@ -120,7 +120,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: lkl-${{ matrix.lkl }}
-          key: macos-lkl-${{ matrix.lkl }}-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/lkl-linux-cc.sh', 'scripts/lib/zig-cc.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/macho/**') }}
+          key: macos-lkl-${{ matrix.lkl }}-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/lkl-linux-cc.sh', 'scripts/lib/zig-cc.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/posix/**', 'patches/linux/macho/**') }}
           restore-keys: |
             macos-lkl-${{ matrix.lkl }}-
       - name: Cache macOS sysroot (${{ matrix.arch }})

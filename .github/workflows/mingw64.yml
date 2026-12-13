@@ -195,15 +195,14 @@ jobs:
             SCCACHE_ERROR_LOG="$RUNNER_TEMP/sccache-daemon.log" sccache --start-server
 
       # ── Caches ──────────────────────────────────────────────────────────────
-      # All source deps (linux, qemu, ksmbd-tools, util-linux) are now managed
-      # by peru and cached together under ./deps/. Key on peru.yaml (SHA-pinned
-      # — no lock file; cache rebuilds exactly when any pin moves).
+      # A shared deps snapshot can contain staged LKL patches from any
+      # platform. Invalidate the source snapshot when a patch changes.
       - name: Cache peru-synced deps
         id: cache-deps
         uses: actions/cache@v4
         with:
           path: deps
-          key: deps-${{ hashFiles('peru.yaml') }}
+          key: deps-${{ hashFiles('peru.yaml', 'patches/linux/**') }}
 
       # Per-target LKL kernel build output (config + object tree). Key includes
       # script hashes so it rebuilds when gen/build/patch logic changes.
@@ -212,7 +211,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: lkl-mingw64
-          key: lkl-mingw64-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/lib/lkl-mingw-cc.sh', 'scripts/oot_fs.sh') }}
+          key: lkl-mingw64-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/lib/lkl-mingw-cc.sh', 'scripts/oot_fs.sh', 'patches/linux/mingw/**') }}
           restore-keys: |
             lkl-mingw64-
 

@@ -52,20 +52,20 @@ jobs:
       - name: Lint — shellcheck
         run: ./scripts/lint-shellcheck.sh
 
-      # Same key as linux.yml's deps cache — identical content, shared hit.
+      # Match the shared deps key even when another platform staged LKL.
       # oot_fs.sh stage is idempotent against a post-stage cached tree.
       - name: Cache peru-synced deps
         id: cache-deps
         uses: actions/cache@v4
         with:
           path: deps
-          key: deps-${{ hashFiles('peru.yaml') }}
+          key: deps-${{ hashFiles('peru.yaml', 'patches/linux/**') }}
 
       - name: Cache LKL wasm build tree
         uses: actions/cache@v4
         with:
           path: lkl-wasm
-          key: lkl-wasm-v2-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config_wasm.sh', 'scripts/build_lkl_wasm.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/wasm/**') }}
+          key: lkl-wasm-v2-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config_wasm.sh', 'scripts/build_lkl_wasm.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/posix/**', 'patches/linux/wasm/**') }}
           restore-keys: |
             lkl-wasm-v2-
 
