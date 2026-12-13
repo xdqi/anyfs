@@ -6,8 +6,8 @@
 # See docs/wasm-sysroot.md.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-# r2: libblkid's crc32c renamed (r1 predates it; ext4 probed as unknown).
-WASM_SYSROOT_TAG="${WASM_SYSROOT_TAG:-wasm-sysroot-r2}"
+# r3 ships GLib 2.88.4 and retains r2's libblkid crc32c rename for ext4 probes.
+WASM_SYSROOT_TAG="${WASM_SYSROOT_TAG:-wasm-sysroot-r3}"
 dest="$root/.toolchain/wasm-sysroot"
 manifest="$root/scripts/lib/wasm_sysroot.manifest"
 # Records which release $dest holds, so bumping the pin replaces an
