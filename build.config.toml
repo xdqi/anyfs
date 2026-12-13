@@ -7,6 +7,7 @@
 deps_root   = "deps"
 # Upstream lkl/linux source tree. See peru.yaml for the pinned revision.
 linux_src   = ""            # "" => <deps_root>/linux
+oot_dir     = ""            # OOT driver checkouts and patch records (default ~/oot-fs)
 qemu_src    = ""            # "" => <deps_root>/qemu
 util_linux  = ""            # "" => <deps_root>/util-linux
 ksmbd_tools = ""            # "" => <deps_root>/ksmbd-tools

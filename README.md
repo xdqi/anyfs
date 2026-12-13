@@ -171,6 +171,9 @@ not import a pool or mount a dataset.
 
 For a fresh checkout, prepare the sources before configuring a kernel. Keep
 `OOT_DIR` with its kernel tree because it stores the patch records too.
+For a persistent local setup, set `paths.linux_src` and `paths.oot_dir` in
+`build.user.toml`. Explicit `LINUX_DIR` and `OOT_DIR` take precedence when
+running `oot_fs.sh`.
 
 ```sh
 peru sync

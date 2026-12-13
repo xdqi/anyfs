@@ -2,6 +2,7 @@
 # Only set what differs from build.config.toml.
 # [paths]
 # linux_src    = "/home/me/linux"
+# oot_dir      = "/home/me/oot-fs"
 # wasm_sysroot = "/path/to/wasm-sysroot"
 # [toolchains]
 # emsdk    = "/home/me/emsdk"

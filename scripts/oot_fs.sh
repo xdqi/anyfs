@@ -3,7 +3,7 @@
 # into $LINUX_DIR. Use the same LINUX_DIR and OOT_DIR to unstage them.
 #
 # Subcommands:
-#   fetch [--update]                  clone ~/oot-fs/{zfs,apfs,ntfsplus} at the
+#   fetch [--update]                  clone the three OOT drivers at the
 #                                     pinned revs; --update also moves existing
 #                                     checkouts to the pins (discarding edits).
 #   stage [--wasm] [--macho] [--mingw]  add OOT symlinks and Kconfig/Kbuild
@@ -13,8 +13,8 @@
 #   status                            show currently staged drivers + patches.
 #
 # Layout assumptions:
-#   $LINUX_DIR              kernel tree (default ~/linux)
-#   $OOT_DIR                ~/oot-fs/ — OOT FS git checkouts
+#   $LINUX_DIR              kernel tree (default paths.linux_src)
+#   $OOT_DIR                driver checkouts (paths.oot_dir or ~/oot-fs)
 #   $REPO_DIR/patches/linux/<flavor>/series — quilt-style series file per platform
 #   $REPO_DIR/scripts/oot_fs/      — per-driver helper data (apfs.Kconfig, etc.)
 #
@@ -29,8 +29,13 @@
 set -e
 
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-LINUX_DIR="${LINUX_DIR:-$HOME/linux}"
-OOT_DIR="${OOT_DIR:-$HOME/oot-fs}"
+# shellcheck source=lib/config.sh
+source "$REPO_DIR/scripts/lib/config.sh"
+LINUX_DIR="${LINUX_DIR:-$ANYFS_PATHS_LINUX_SRC}"
+OOT_DIR="${OOT_DIR:-${ANYFS_PATHS_OOT_DIR:-$HOME/oot-fs}}"
+# The drivers are linked from the kernel tree and ZFS runs configure in a
+# subshell. Resolve relative paths before either changes directories.
+[[ $OOT_DIR == /* ]] || OOT_DIR="$PWD/$OOT_DIR"
 
 BEGIN_MARK="# === BEGIN anyfs-reader OOT ==="
 END_MARK="# === END anyfs-reader OOT ==="
