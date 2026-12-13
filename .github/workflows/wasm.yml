@@ -237,6 +237,8 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: ts/pnpm-lock.yaml
+      - name: Fetch drivelist for lockfile validation
+        run: bash ts/examples/electron-demo/scripts/fetch-drivelist.sh --checkout-only
       - name: Install
         working-directory: ts
         run: pnpm install --frozen-lockfile --filter '!electron-demo' --filter '!@anyfs/native'

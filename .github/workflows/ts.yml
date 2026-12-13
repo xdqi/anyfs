@@ -30,13 +30,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-utils
+      - name: Fetch drivelist for lockfile validation
+        run: bash ts/examples/electron-demo/scripts/fetch-drivelist.sh --checkout-only
       - name: Install
         working-directory: ts
-        # electron-demo depends on a sibling checkout (drivelist via
-        # file:../../../../drivelist-anyfs) and @anyfs/native's node-gyp
-        # install script compiles against the LKL tree — neither exists on a
-        # bare CI runner. Exclude both; electron-demo is the only dependent of
-        # @anyfs/native, and none of the CI-tested packages need either.
+        # Skip Electron and the native addon's node-gyp hook, which needs LKL.
         run: pnpm install --frozen-lockfile --filter '!electron-demo' --filter '!@anyfs/native'
       - name: Build packages
         working-directory: ts

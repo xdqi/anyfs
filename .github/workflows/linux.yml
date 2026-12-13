@@ -360,17 +360,16 @@ jobs:
           QEMU_SRC: ${{ github.workspace }}/deps/qemu
           QEMU_BLD_LINUX: ${{ github.workspace }}/deps/qemu/build-anyfs-linux-amd64
         run: |
+          bash ts/examples/electron-demo/scripts/fetch-drivelist.sh
           # --ignore-scripts: the gypfile install hook would run a bare
           # node-gyp rebuild with the host compiler.
           (cd ts && pnpm install --frozen-lockfile --filter @anyfs/native --ignore-scripts)
           ELECTRON_TARGET="$(node ts/examples/electron-demo/scripts/electron-version.mjs)"
           export ELECTRON_TARGET
           bash ts/packages/anyfs-native/scripts/build-linux-electron.sh
-          bash ts/examples/electron-demo/scripts/fetch-drivelist.sh "$RUNNER_TEMP/drivelist-anyfs"
           ANYFS_READER="$GITHUB_WORKSPACE" \
-            bash "$RUNNER_TEMP/drivelist-anyfs/scripts/build-linux-electron.sh"
-          DRIVELIST_NODE="$RUNNER_TEMP/drivelist-anyfs/build/Release/drivelist.node" \
-            bash ts/examples/electron-demo/scripts/collect-native.sh linux \
+            bash ../drivelist-anyfs/scripts/build-linux-electron.sh
+          bash ts/examples/electron-demo/scripts/collect-native.sh linux \
             "$RUNNER_TEMP/anyfs-native-linux-x64"
 
       - name: Upload Electron native addons

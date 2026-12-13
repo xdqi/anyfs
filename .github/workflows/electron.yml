@@ -406,6 +406,8 @@ jobs:
           "${run[@]}" bash ts/examples/electron-demo/scripts/smoke-package.sh \
             "$RUNNER_TEMP/pkg/$NAME" ${{ matrix.platform }} "$RUNNER_TEMP/fixture" \
             "$RUNNER_TEMP/smoke-report.json"
+      - name: Fetch drivelist for lockfile validation
+        run: bash ts/examples/electron-demo/scripts/fetch-drivelist.sh --checkout-only
       # The GUI path: the packaged renderer must come up on the native
       # backend, show the fixture's partitions with fstypes and labels, and
       # list the mounted partition's files.

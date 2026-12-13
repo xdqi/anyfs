@@ -167,6 +167,8 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: ts/pnpm-lock.yaml
+      - name: Fetch drivelist for lockfile validation
+        run: bash ts/examples/electron-demo/scripts/fetch-drivelist.sh --checkout-only
       - name: Electron addon
         run: |
           (cd ts && pnpm install --frozen-lockfile --filter @anyfs/native --ignore-scripts)

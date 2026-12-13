@@ -375,15 +375,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends lld
           mkdir -p "$LLD_FAKEBIN"
           ln -sf "$(command -v ld.lld)" "$LLD_FAKEBIN/ld.lld"
+          bash ts/examples/electron-demo/scripts/fetch-drivelist.sh
           (cd ts && pnpm install --frozen-lockfile --filter @anyfs/native --ignore-scripts)
           ELECTRON_VERSION="$(node ts/examples/electron-demo/scripts/electron-version.mjs)"
           export ELECTRON_VERSION
           bash ts/packages/anyfs-native/scripts/build-win64.sh
-          bash ts/examples/electron-demo/scripts/fetch-drivelist.sh "$RUNNER_TEMP/drivelist-anyfs"
           HEADER_CACHE="$RUNNER_TEMP/electron-headers-drivelist" \
-            bash "$RUNNER_TEMP/drivelist-anyfs/scripts/build-win64-mingw.sh"
-          DRIVELIST_NODE="$RUNNER_TEMP/drivelist-anyfs/build-win64/drivelist.node" \
-            bash ts/examples/electron-demo/scripts/collect-native.sh win32 \
+            bash ../drivelist-anyfs/scripts/build-win64-mingw.sh
+          bash ts/examples/electron-demo/scripts/collect-native.sh win32 \
             "$RUNNER_TEMP/anyfs-native-win32-x64"
 
       - name: Upload Electron native addons
