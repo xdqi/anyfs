@@ -419,21 +419,19 @@ stage_zfs() {
     if [[ ! -f "$src/zfs_config.h" ]]; then
         local cfg_build="$OOT_DIR/.zfs-configure-build"
         : > "$logf"
-        # Stamp, not a generated header: prepare writes utsrelease.h before
-        # it builds objtool, so a half-failed prepare would look complete.
-        if [[ ! -f "$cfg_build/.anyfs-prepared" ]]; then
-            log "preparing $cfg_build (one-time, ~30s) for ZFS configure"
-            mkdir -p "$cfg_build"
-            run_logged "$logf" "x86_64 defconfig" \
-                make -C "$LINUX_DIR" O="$cfg_build" defconfig
-            "$LINUX_DIR/scripts/config" --file "$cfg_build/.config" -e MODULES
-            run_logged "$logf" "x86_64 olddefconfig" \
-                make -C "$LINUX_DIR" O="$cfg_build" olddefconfig
-            # x86_64 prepare builds objtool, so the host needs libelf-dev.
-            run_logged "$logf" "x86_64 prepare" \
-                make -C "$LINUX_DIR" O="$cfg_build" prepare
-            touch "$cfg_build/.anyfs-prepared"
-        fi
+        # The prepared Makefile embeds absolute source and output paths.
+        # Refresh them for each new ZFS configure, including a restored cache
+        # from another checkout. A normal restage skips this entire block.
+        log "preparing $cfg_build (one-time, ~30s) for ZFS configure"
+        mkdir -p "$cfg_build"
+        run_logged "$logf" "x86_64 defconfig" \
+            make -C "$LINUX_DIR" O="$cfg_build" defconfig
+        "$LINUX_DIR/scripts/config" --file "$cfg_build/.config" -e MODULES
+        run_logged "$logf" "x86_64 olddefconfig" \
+            make -C "$LINUX_DIR" O="$cfg_build" olddefconfig
+        # x86_64 prepare builds objtool, so the host needs libelf-dev.
+        run_logged "$logf" "x86_64 prepare" \
+            make -C "$LINUX_DIR" O="$cfg_build" prepare
         if [[ ! -f "$src/configure" ]]; then
             log "ZFS autogen.sh (one-time)"
             (cd "$src" && run_logged "$logf" "ZFS autogen" bash autogen.sh)
