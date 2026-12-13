@@ -410,7 +410,9 @@ jobs:
         run: bash ts/examples/electron-demo/scripts/fetch-drivelist.sh --checkout-only
       # The GUI path: the packaged renderer must come up on the native
       # backend, show the fixture's partitions with fstypes and labels, and
-      # list the mounted partition's files.
+      # list the mounted partition's files. Invoke the installed CLI directly
+      # for both GUI checks. On Windows, npx resolved the pnpm shim relative
+      # to ts/tests instead of the package's node_modules directory.
       - name: GUI smoke (packaged app, Playwright)
         working-directory: ts/tests/e2e
         env:
@@ -419,20 +421,16 @@ jobs:
         run: |
           (cd ../.. && pnpm install --frozen-lockfile --filter @anyfs/e2e)
           mkdir -p "$ANYFS_SCREENSHOT_DIR"
+          run=()
           case "${{ matrix.platform }}" in
-          win32)
-            export ANYFS_PACKAGED_EXE="$RUNNER_TEMP/pkg/$NAME/anyfs-demo.exe"
-            npx playwright test -c packaged.config.ts
-            ;;
-          darwin)
-            export ANYFS_PACKAGED_EXE="$RUNNER_TEMP/pkg/$NAME/anyfs-demo.app/Contents/MacOS/anyfs-demo"
-            npx playwright test -c packaged.config.ts
-            ;;
+          win32) export ANYFS_PACKAGED_EXE="$RUNNER_TEMP/pkg/$NAME/anyfs-demo.exe" ;;
+          darwin) export ANYFS_PACKAGED_EXE="$RUNNER_TEMP/pkg/$NAME/anyfs-demo.app/Contents/MacOS/anyfs-demo" ;;
           linux)
             export ANYFS_PACKAGED_EXE="$RUNNER_TEMP/pkg/$NAME/anyfs-demo"
-            xvfb-run -a npx playwright test -c packaged.config.ts
+            run=(xvfb-run -a)
             ;;
           esac
+          "${run[@]}" node ./node_modules/@playwright/test/cli.js test -c packaged.config.ts
       # ── Virtual block device I/O ──────────────────────────────────────────
       # Once the device is attached, each check runs even if an earlier one
       # failed (the job still fails), so one failure does not hide the rest.
@@ -539,7 +537,7 @@ jobs:
           else
             export ANYFS_PACKAGED_EXE="$RUNNER_TEMP/pkg/$NAME/anyfs-demo.app/Contents/MacOS/anyfs-demo"
           fi
-          npx playwright test -c packaged.config.ts device
+          node ./node_modules/@playwright/test/cli.js test -c packaged.config.ts device
       # Each device step has its own time limit, so a hang leaves time for
       # this, the detach and the artifact upload.
       - name: Device I/O - diagnostics after a failure
@@ -555,8 +553,10 @@ jobs:
             ps axo pid,ppid,etime,stat,command | grep -iE "anyfs|smbclient|mount|electron" | grep -v grep || true
           fi
           echo "--- newest CLI device logs"
-          find "$RUNNER_TEMP/cli-device-logs" -type f -name "*.log" -print0 2>/dev/null |
-            xargs -0 ls -1t 2>/dev/null | head -6 | while read -r f; do
+          # A failure before device attachment leaves no CLI logs to list.
+          [[ -d "$RUNNER_TEMP/cli-device-logs" ]] || exit 0
+          find "$RUNNER_TEMP/cli-device-logs" -type f -name "*.log" -exec ls -1t {} + |
+            sed -n '1,6p' | while IFS= read -r f; do
               echo "== $f"; tail -15 "$f"
             done
       - name: Device I/O - detach (loop / hdiutil)
@@ -578,7 +578,7 @@ jobs:
         run: |
           bash "$GITHUB_WORKSPACE/scripts/ci/test-device.sh" attach --nbd "$RUNNER_TEMP/device-fixture/parts.img" "$RUNNER_TEMP/dev-nbd"
           bash "$GITHUB_WORKSPACE/scripts/ci/test-device.sh" perm allow "$RUNNER_TEMP/dev-nbd"
-          xvfb-run -a npx playwright test -c packaged.config.ts device
+          xvfb-run -a node ./node_modules/@playwright/test/cli.js test -c packaged.config.ts device
       - name: Device I/O - detach (nbd)
         if: always() && matrix.platform == 'linux'
         run: bash scripts/ci/test-device.sh detach "$RUNNER_TEMP/dev-nbd"

@@ -1069,9 +1069,10 @@ immediately rearmed for 10 ms and callbacks were held open for 400 ms.
 clock event device. Shutdown disarms it, cancels pending callbacks and waits for
 running callbacks. The rearm test fired once and returned. The rebuilt DLL
 passed 40 NTFS and 40 APFS reads under Wine, including process exit and image
-hash checks. Native Windows remains unverified.
+hash checks. The Windows Server 2025 packaged app on `8057f3c` also halted
+cleanly after reading its fixture. The isolated rearm probe ran under Wine.
 
-## F24 — Win64 scheduler jump buffers can break after a copy (High)
+## F24 — Win64 scheduler jump buffers can break after a copy (FIXED, was High)
 
 On `5437bb4` the packaged Windows app exited with code 127 twice during the
 native smoke test, after the kernel console warning and before the first QEMU
@@ -1090,4 +1091,7 @@ builtins on x86-64 Windows. The saved state starts at a fixed offset and the
 compiler preserves the nonvolatile registers in the active host stack frame.
 All four source and destination alignment combinations passed with the new
 DLL. Six consecutive packaged Electron runs under Wine read the expected
-bytes, verified the SHA-256 and returned zero from `kernelHalt()`.
+bytes, verified the SHA-256 and returned zero from `kernelHalt()`. On
+`8057f3c` the Windows Server 2025 runner passed the native and drives smoke
+checks, including the same 3 MiB read, SHA-256 and clean shutdown. The
+original Windows exit had no stack trace, so its precise cause is unconfirmed.
