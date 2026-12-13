@@ -27,7 +27,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: ts/pnpm-lock.yaml
       - name: Install qemu-utils (qemu-img + qemu-io for nbd-proxy integration)
-        run: sudo apt-get install -y --no-install-recommends qemu-utils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-utils
       - name: Install
         working-directory: ts
         # electron-demo depends on a sibling checkout (drivelist via
