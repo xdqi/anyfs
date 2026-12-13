@@ -610,6 +610,7 @@ if host_machine.system() != 'windows'
         args: [files('tests/make_names_image.py')],
         suite: 'unit', timeout: 120)
 
+    test('sysroot_fetch', find_program('tests/test_sysroot_fetch.sh'), suite: 'unit')
     # Build-script helper: CC launcher for mingw LKL builds through sccache.
     test('lkl_mingw_cc', find_program('tests/test_lkl_mingw_cc.sh'), suite: 'unit')
     # Build-script gates for the zig/glibc-floor toolchain (skip without zig).

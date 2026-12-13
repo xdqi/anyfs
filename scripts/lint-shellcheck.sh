@@ -61,6 +61,7 @@ scripts/macho/build_host_lib.sh
 scripts/macho/build_smoke.sh
 ts/packages/anyfs-native/scripts/build-macos.sh
 ts/examples/electron-demo/scripts/stage-native-macos.sh
+tests/test_sysroot_fetch.sh
 tests/macos/run-tests.sh
 tests/macos/make-fixtures.sh
 tests/device/run-cli-device-tests.sh

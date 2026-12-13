@@ -92,7 +92,7 @@ source "$SCRIPT_DIR/lib/sysroot_sources.sh"   # version pins + fetch/unpack
 # ---------------------------------------------------------------------------
 build_zlib() {
     echo "=== zlib $ZLIB_V ==="
-    fetch "$ZLIB_URL" "$ZLIB_SHA" "$WORK/zlib-$ZLIB_V.tar.gz"
+    fetch "$ZLIB_URL" "$ZLIB_SHA" "$WORK/zlib-$ZLIB_V.tar.gz" "$ZLIB_MIRROR"
     unpack "$WORK/zlib-$ZLIB_V.tar.gz" "zlib-$ZLIB_V"
     cd "$WORK/zlib-$ZLIB_V"
     # zlib's configure reads CFLAGS; -pthread keeps the objects compatible

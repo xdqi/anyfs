@@ -135,7 +135,7 @@ autoconf_host=(--host="$HOST" --build=x86_64-pc-linux-gnu)
 # override AR/ARFLAGS on make's command line.
 build_zlib() {
     echo "=== zlib $ZLIB_V ==="
-    fetch "$ZLIB_URL" "$ZLIB_SHA" "$WORK/zlib-$ZLIB_V.tar.gz"
+    fetch "$ZLIB_URL" "$ZLIB_SHA" "$WORK/zlib-$ZLIB_V.tar.gz" "$ZLIB_MIRROR"
     unpack "$WORK/zlib-$ZLIB_V.tar.gz" "zlib-$ZLIB_V"
     cd "$WORK/zlib-$ZLIB_V"
     CHOST="$HOST" CFLAGS="$CFLAGS_BASE" ./configure --prefix="$SYSROOT" --static

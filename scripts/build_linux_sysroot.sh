@@ -79,7 +79,7 @@ apply_patch() {  # <dir> <patch>
 # ---------------------------------------------------------------------------
 build_zlib() {
     echo "=== zlib $ZLIB_V ==="
-    fetch "$ZLIB_URL" "$ZLIB_SHA" "$WORK/zlib-$ZLIB_V.tar.gz"
+    fetch "$ZLIB_URL" "$ZLIB_SHA" "$WORK/zlib-$ZLIB_V.tar.gz" "$ZLIB_MIRROR"
     unpack "$WORK/zlib-$ZLIB_V.tar.gz" "zlib-$ZLIB_V"
     cd "$WORK/zlib-$ZLIB_V"
     CFLAGS="$CFLAGS_BASE" ./configure --prefix="$SYSROOT" --static
@@ -197,7 +197,7 @@ build_blkid() {
 # command-line CFLAGS would override.
 build_libaio() {
     echo "=== libaio $AIO_V ==="
-    fetch "$AIO_URL" "$AIO_SHA" "$WORK/libaio-$AIO_V.tar.gz"
+    fetch "$AIO_URL" "$AIO_SHA" "$WORK/libaio-$AIO_V.tar.gz" "$AIO_MIRROR"
     unpack "$WORK/libaio-$AIO_V.tar.gz" "libaio-$AIO_V"
     cd "$WORK/libaio-$AIO_V"
     apply_patch . libaio-0.3.113-static-symver.patch
