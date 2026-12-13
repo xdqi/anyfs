@@ -1,0 +1,377 @@
+LKL: use typed wasm syscall trampolines and export syscall signatures
+
+Ported from xdqi/lkl 4fe51b038af5, 11406c0856f2 and 24c629b1cedc.
+
+--- a/arch/lkl/include/asm/unistd.h
++++ b/arch/lkl/include/asm/unistd.h
+@@ -20,6 +20,92 @@
+ #define SECTION_ATTRS "a"
+ #endif
+
++#ifdef __wasm__
++/*
++ * wasm-as rejects the ELF .section flags ("a") the native path uses, but it
++ * does support real WASM custom sections via the .custom_section.<name>
++ * convention. So the wasm hook emits the same syscall-signature text into a
++ * custom section named "syscall_defs" (see the asm() below); wasm-ld -r
++ * concatenates them and llvm-objcopy --dump-section harvests syscall_defs.h
++ * directly from the wasm vmlinux - no mingw32 preseed needed.
++ *
++ * In addition to the harvest, the wasm __SYSCALL_DEFINE_ARCH hook also
++ * emits a per-syscall trampoline `lkl_w_sys<name>(long, long, long, long,
++ * long, long)` alongside the regular `sys<name>`. The LKL syscall_table on
++ * wasm holds the lkl_w_ wrappers so the dispatcher can call_indirect
++ * against a single uniform signature — wasm enforces strict signature
++ * matching on call_indirect, and the kernel's per-syscall arities (0..6
++ * args, varying types) don't satisfy that.
++ *
++ * Body strategy: forward into __se_sys<name>(a0..a_{x-1}) — that's the
++ * sign-extension wrapper synthesized by __SYSCALL_DEFINEx, which already
++ * takes all-long (or `long long` for LL types) args. Calling it directly
++ * (no function-pointer indirection) makes the compiler emit a plain
++ * `call $__se_sys<name>` at the called signature, no call_indirect.
++ *
++ * For x=0 there is no __se_; SYSCALL_DEFINE0 only emits the (void)-arg
++ * sys_<name>, so we call that instead.
++ *
++ * On 32-bit, LL-arg syscalls (truncate64, pread64, fallocate, ...) have
++ * a `long long` slot in __se_sys_<name> that this 6-long fanout can't
++ * pass correctly. unistd_32.h reroutes those entries to sys32_<name>
++ * instead (arch/lkl/kernel/syscalls_32.c), so the auto-generated
++ * lkl_w_sys_<name> for them is unreachable; we don't actually call it
++ * with the wrong slot count. We still emit the symbol so the link
++ * resolves, and DCE drops it.
++ */
++#define __LKL_W_CALL0(name) sys##name()
++#define __LKL_W_CALL1(name) __se_sys##name(__a0)
++#define __LKL_W_CALL2(name) __se_sys##name(__a0, __a1)
++#define __LKL_W_CALL3(name) __se_sys##name(__a0, __a1, __a2)
++#define __LKL_W_CALL4(name) __se_sys##name(__a0, __a1, __a2, __a3)
++#define __LKL_W_CALL5(name) __se_sys##name(__a0, __a1, __a2, __a3, __a4)
++#define __LKL_W_CALL6(name) __se_sys##name(__a0, __a1, __a2, __a3, __a4, __a5)
++
++/*
++ * Per-arity forward declarations of the kernel-side worker. We have to
++ * match __SYSCALL_DEFINEx's later prototype exactly — K&R () triggers
++ * -Wdeprecated-non-prototype + -Wstrict-prototypes under clang and the
++ * kernel builds with -Werror. So mirror its __MAP+__SC_LONG construction
++ * for x>=1, and use `(void)` for the x=0 path (matches SYSCALL_DEFINE0).
++ */
++#define __LKL_W_FWD0(name) \
++	asmlinkage long sys##name(void);
++#define __LKL_W_FWD1(name, ...) \
++	asmlinkage long __se_sys##name(__MAP1(__SC_LONG, __VA_ARGS__));
++#define __LKL_W_FWD2(name, ...) \
++	asmlinkage long __se_sys##name(__MAP2(__SC_LONG, __VA_ARGS__));
++#define __LKL_W_FWD3(name, ...) \
++	asmlinkage long __se_sys##name(__MAP3(__SC_LONG, __VA_ARGS__));
++#define __LKL_W_FWD4(name, ...) \
++	asmlinkage long __se_sys##name(__MAP4(__SC_LONG, __VA_ARGS__));
++#define __LKL_W_FWD5(name, ...) \
++	asmlinkage long __se_sys##name(__MAP5(__SC_LONG, __VA_ARGS__));
++#define __LKL_W_FWD6(name, ...) \
++	asmlinkage long __se_sys##name(__MAP6(__SC_LONG, __VA_ARGS__));
++
++#define __SYSCALL_DEFINE_ARCH(x, name, ...)				\
++	__LKL_W_FWD##x(name, ##__VA_ARGS__)				\
++	asmlinkage long lkl_w_sys##name(long, long, long, long, long, long); \
++	asmlinkage long lkl_w_sys##name(long __a0, long __a1, long __a2, \
++					long __a3, long __a4, long __a5) \
++	{								\
++		(void)__a0; (void)__a1; (void)__a2;			\
++		(void)__a3; (void)__a4; (void)__a5;			\
++		return __LKL_W_CALL##x(name);				\
++	}								\
++	/* Also harvest the syscall signature like the native path, but into a	\
++	 * real WASM custom section (.custom_section.<name> -> custom section	\
++	 * "syscall_defs"); wasm-ld -r concatenates these and			\
++	 * `llvm-objcopy --dump-section syscall_defs` extracts them. This lets	\
++	 * the wasm build self-produce syscall_defs.h with no mingw32 preseed. */ \
++	asm(".section .custom_section.syscall_defs,\"\",@\n"		\
++	    ".ascii \"#ifdef __NR" #name "\\n\"\n"			\
++	    ".ascii \"SYSCALL_DEFINE" #x "(" #name ","			\
++	    __ASCII_MAP(x, __SC_ASCII, __VA_ARGS__) ")\\n\"\n"		\
++	    ".ascii \"#endif\\n\"\n"					\
++	    ".text\n");
++#else
+ #define __SYSCALL_DEFINE_ARCH(x, name, ...)				\
+ 	asm(".section .syscall_defs,\"" SECTION_ATTRS "\"\n"		\
+ 	    ".ascii \"#ifdef __NR" #name "\\n\"\n"			\
+@@ -27,3 +113,4 @@
+ 	    __ASCII_MAP(x, __SC_ASCII, __VA_ARGS__) ")\\n\"\n"		\
+ 	    ".ascii \"#endif\\n\"\n"					\
+ 	    ".section .text\n");
++#endif
+--- a/arch/lkl/kernel/syscalls.c
++++ b/arch/lkl/kernel/syscalls.c
+@@ -21,19 +21,74 @@
+
+ static asmlinkage long sys_new_thread_group_leader(void);
+
+-typedef long (*syscall_handler_t)(long arg1, ...);
++#ifdef __wasm__
++/*
++ * wasm enforces strict signature matching on call_indirect, so the
++ * syscall_table can't hold pointers to per-syscall functions with
++ * varying arities. Instead the table holds uniform `lkl_w_sys*`
++ * trampolines all of type (long*6) -> long: __SYSCALL_DEFINE_ARCH in
++ * arch/lkl/include/asm/unistd.h emits one per SYSCALL_DEFINE; the
++ * sys32_* slots in unistd_32.h get hand-written wrappers in
++ * arch/lkl/kernel/syscalls_32.c; and unimplemented syscalls (cond_syscall)
++ * are aliased to lkl_w_sys_ni_syscall via the wasm cond_syscall override
++ * in include/linux/linkage.h.
++ */
++/* lkl_w_sys_ni_syscall is defined in kernel/sys_ni.c (wasm gate). */
++asmlinkage long lkl_w_sys_ni_syscall(long, long, long, long, long, long);
++
++typedef long (*syscall_handler_t)(long, long, long, long, long, long);
++
++/*
++ * Forward-declare every lkl_w_sys* the table is about to reference. The
++ * defining instances live in scattered TUs (SYSCALL_DEFINEx expansions via
++ * __SYSCALL_DEFINE_ARCH, hand-written sys32_* wrappers in syscalls_32.c,
++ * and cond_syscall weak aliases in sys_ni.c). The C compiler can't see any
++ * of those when it parses this table init, so without these forward decls
++ * each entry expands to a reference to an "undeclared identifier".
++ *
++ * arch/lkl/include/asm/syscalls.h `#define sys_clone sys_ni_syscall` (and
++ * a handful of similar redirects) means we can't `lkl_w_##sym` directly —
++ * the ## operator suppresses macro expansion of its operand, so we'd
++ * mint `lkl_w_sys_clone` (undefined) instead of `lkl_w_sys_ni_syscall`.
++ * Two-level macro forces sym to expand before concatenation.
++ */
++#define __LKL_W_NAME_(s)	lkl_w_##s
++#define __LKL_W_NAME(s)		__LKL_W_NAME_(s)
+
+ #undef __SYSCALL
+-#define __SYSCALL(nr, sym)[nr] = sym,
++#define __SYSCALL(nr, sym) \
++	asmlinkage long __LKL_W_NAME(sym)(long, long, long, long, long, long);
++#include <asm/unistd.h>
++#if __BITS_PER_LONG == 32
++#include <asm/unistd_32.h>
++#endif
++
++#undef __SYSCALL
++#define __SYSCALL(nr, sym) [nr] = __LKL_W_NAME(sym),
+
+ void *syscall_table[__NR_syscalls] = {
+-	[0 ... __NR_syscalls - 1] =  sys_ni_syscall,
++	[0 ... __NR_syscalls - 1] =  lkl_w_sys_ni_syscall,
+ #include <asm/unistd.h>
+
+ #if __BITS_PER_LONG == 32
+ #include <asm/unistd_32.h>
+ #endif
+ };
++#else
++typedef long (*syscall_handler_t)(long arg1, ...);
++
++#undef __SYSCALL
++#define __SYSCALL(nr, sym)[nr] = sym,
++
++void *syscall_table[__NR_syscalls] = {
++	[0 ... __NR_syscalls - 1] =  sys_ni_syscall,
++#include <asm/unistd.h>
++
++#if __BITS_PER_LONG == 32
++#include <asm/unistd_32.h>
++#endif
++};
++#endif
+
+ static long run_syscall(long no, long *params)
+ {
+--- a/arch/lkl/kernel/syscalls_32.c
++++ b/arch/lkl/kernel/syscalls_32.c
+@@ -157,4 +157,115 @@
+ 			     ((u64)len_hi << 32) | len_lo);
+ }
+
++#ifdef __wasm__
++/*
++ * wasm syscall_table holds uniform (long*6) -> long funcrefs (see the
++ * note in arch/lkl/kernel/syscalls.c). The 32-bit ABI for LL-arg syscalls
++ * routes them through sys32_<name> via arch/lkl/include/asm/unistd_32.h,
++ * but sys32_* themselves have per-syscall arities (3..6 args) that fail
++ * call_indirect's strict signature check. Hand-write a (long*6) wrapper
++ * for each, forwarding to the real sys32_* with truncating casts.
++ *
++ * Unused trailing args are explicitly cast to void to silence
++ * -Wunused-parameter.
++ */
++asmlinkage long lkl_w_sys32_truncate64(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys32_truncate64(long a0, long a1, long a2,
++				       long a3, long a4, long a5)
++{
++	(void)a3; (void)a4; (void)a5;
++	return sys32_truncate64((const char __user *)a0,
++				(unsigned long)a1, (unsigned long)a2);
++}
++
++asmlinkage long lkl_w_sys32_ftruncate64(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys32_ftruncate64(long a0, long a1, long a2,
++					long a3, long a4, long a5)
++{
++	(void)a3; (void)a4; (void)a5;
++	return sys32_ftruncate64((unsigned int)a0,
++				 (unsigned long)a1, (unsigned long)a2);
++}
++
++#ifdef CONFIG_MMU
++asmlinkage long lkl_w_sys32_mmap(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys32_mmap(long a0, long a1, long a2,
++				 long a3, long a4, long a5)
++{
++	(void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
++	return sys32_mmap((struct mmap_arg_struct32 __user *)a0);
++}
+ #endif
++
++asmlinkage long lkl_w_sys32_wait4(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys32_wait4(long a0, long a1, long a2,
++				  long a3, long a4, long a5)
++{
++	(void)a4; (void)a5;
++	return sys32_wait4((pid_t)a0, (unsigned int __user *)a1,
++			   (int)a2, (struct rusage __user *)a3);
++}
++
++asmlinkage long lkl_w_sys32_pread64(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys32_pread64(long a0, long a1, long a2,
++				    long a3, long a4, long a5)
++{
++	(void)a5;
++	return sys32_pread64((unsigned int)a0, (char __user *)a1,
++			     (u32)a2, (u32)a3, (u32)a4);
++}
++
++asmlinkage long lkl_w_sys32_pwrite64(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys32_pwrite64(long a0, long a1, long a2,
++				     long a3, long a4, long a5)
++{
++	(void)a5;
++	return sys32_pwrite64((unsigned int)a0, (const char __user *)a1,
++			      (u32)a2, (u32)a3, (u32)a4);
++}
++
++asmlinkage long lkl_w_sys32_fadvise64_64(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys32_fadvise64_64(long a0, long a1, long a2,
++					 long a3, long a4, long a5)
++{
++	return sys32_fadvise64_64((int)a0, (__u32)a1, (__u32)a2,
++				  (__u32)a3, (__u32)a4, (int)a5);
++}
++
++asmlinkage long lkl_w_sys32_readahead(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys32_readahead(long a0, long a1, long a2,
++				      long a3, long a4, long a5)
++{
++	(void)a4; (void)a5;
++	return sys32_readahead((int)a0, (unsigned)a1,
++			       (unsigned)a2, (size_t)a3);
++}
++
++asmlinkage long lkl_w_sys32_sync_file_range(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys32_sync_file_range(long a0, long a1, long a2,
++					    long a3, long a4, long a5)
++{
++	return sys32_sync_file_range((int)a0, (unsigned)a1, (unsigned)a2,
++				     (unsigned)a3, (unsigned)a4,
++				     (unsigned int)a5);
++}
++
++asmlinkage long lkl_w_sys32_sync_file_range2(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys32_sync_file_range2(long a0, long a1, long a2,
++					     long a3, long a4, long a5)
++{
++	return sys32_sync_file_range2((int)a0, (unsigned int)a1,
++				      (unsigned)a2, (unsigned)a3,
++				      (unsigned)a4, (unsigned)a5);
++}
++
++asmlinkage long lkl_w_sys32_fallocate(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys32_fallocate(long a0, long a1, long a2,
++				      long a3, long a4, long a5)
++{
++	return sys32_fallocate((int)a0, (int)a1, (unsigned)a2,
++			       (unsigned)a3, (unsigned)a4, (unsigned)a5);
++}
++#endif /* __wasm__ */
++
++#endif
+--- a/include/linux/linkage.h
++++ b/include/linux/linkage.h
+@@ -23,10 +23,41 @@
+ #endif
+
+ #ifndef cond_syscall
++#ifdef __wasm__
++/*
++ * wasm-as needs an explicit symbol type for the weak alias. Without
++ * `.type @function` the symbol is emitted as undefined data, which then
++ * fails the final embedder link ("undefined symbol: sys_io_setup" etc.)
++ * even though sys_ni_syscall is a defined function in the same TU.
++ *
++ * Also emit a paired weak alias `lkl_w_<x>` -> `lkl_w_sys_ni_syscall`.
++ * The LKL syscall_table on wasm holds the lkl_w_ wrappers (which all share
++ * one (long,long,long,long,long,long)->long signature, required by wasm
++ * call_indirect). Syscalls not implemented in this build need the matching
++ * wrapper alias too, otherwise the table references an undefined symbol.
++ *
++ * The sys_<x> half stays as inline asm (clean weak alias to sys_ni_syscall,
++ * no C-level visibility needed: sys_<x> only shows up via __SYSCALL macros
++ * which the C compiler already accepts as forward decls). The lkl_w_<x>
++ * half is a C-level `weak, alias` attribute instead — kernel/sys_ni.c
++ * expands cond_syscall() hundreds of times, and emitting both halves via
++ * inline asm there segfaults clang's integrated assembler. The attribute
++ * form also has the side benefit of making lkl_w_<x> a real C declaration,
++ * so syscalls.c's table init can reference it without separate fwd decls.
++ */
++#define cond_syscall(x)							\
++	asm(".weak " __stringify(x) "\n\t"				\
++	    ".type " __stringify(x) ", @function\n\t"			\
++	    ".set  " __stringify(x) ","					\
++		     __stringify(sys_ni_syscall));			\
++	asmlinkage long lkl_w_##x(long, long, long, long, long, long)	\
++		__attribute__((weak, alias("lkl_w_sys_ni_syscall")))
++#else
+ #define cond_syscall(x)	asm(				\
+ 	".weak " __stringify(x) "\n\t"			\
+ 	".set  " __stringify(x) ","			\
+ 		 __stringify(sys_ni_syscall))
++#endif
+ #endif
+
+ #ifndef SYSCALL_ALIAS
+--- a/kernel/sys_ni.c
++++ b/kernel/sys_ni.c
+@@ -21,6 +21,28 @@
+ {
+ 	return -ENOSYS;
+ }
++
++#ifdef __wasm__
++/*
++ * lkl_w_sys_ni_syscall must live in the same TU as the cond_syscall()
++ * expansions below: the lkl_w_<x> aliases use the C `weak, alias(...)`
++ * attribute, which clang requires the target to be defined in the same
++ * translation unit. The original asm-only form (.weak/.type/.set repeated
++ * hundreds of times in one TU) segfaults clang's integrated assembler.
++ *
++ * This is the (long*6) -> long wrapper that all unimplemented wasm
++ * syscall slots resolve to via the cond_syscall() weak alias. The body
++ * just calls sys_ni_syscall(), which returns -ENOSYS. See the note in
++ * arch/lkl/kernel/syscalls.c for the broader wasm syscall-table design.
++ */
++asmlinkage long lkl_w_sys_ni_syscall(long, long, long, long, long, long);
++asmlinkage long lkl_w_sys_ni_syscall(long a0, long a1, long a2,
++				     long a3, long a4, long a5)
++{
++	(void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
++	return sys_ni_syscall();
++}
++#endif
+
+ #ifndef COND_SYSCALL
+ #define COND_SYSCALL(name) cond_syscall(sys_##name)

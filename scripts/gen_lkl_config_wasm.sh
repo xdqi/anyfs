@@ -57,7 +57,7 @@ if [[ ! -d "$EMSDK_DIR/upstream/emscripten" ]]; then
     exit 1
 fi
 
-# Stage OOT filesystems + wasm-only kernel patches into $LINUX_DIR. The
+# Stage OOT filesystems and the POSIX and Wasm patch series into $LINUX_DIR. The
 # script is idempotent; re-running gen_lkl_config_wasm.sh between iterations
 # is safe. See scripts/oot_fs.sh.
 LINUX_DIR="$LINUX_DIR" "$(dirname "$0")/oot_fs.sh" stage --wasm

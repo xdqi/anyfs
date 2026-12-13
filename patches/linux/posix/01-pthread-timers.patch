@@ -1,0 +1,118 @@
+LKL: provide a pthread timer for Darwin and Emscripten
+
+Adapted from xdqi/lkl 73fd3bb61460 and the Darwin host patch.
+
+--- a/tools/lkl/lib/posix-host.c
++++ b/tools/lkl/lib/posix-host.c
+@@ -400,6 +400,103 @@
+ 	return 1e9*ts.tv_sec + ts.tv_nsec;
+ }
+
++#if defined(__wasm__) || defined(__APPLE__)
++/* Both hosts lack POSIX one-shot timers. Use a condition variable and
++ * a dedicated thread so callbacks can run while the kernel sleeps. */
++struct pthread_timer {
++	pthread_t thread;
++	pthread_mutex_t mu;
++	pthread_cond_t cv;
++	void (*fn)(void);
++	lkl_ulong_t armed_ns; /* 0 == disarmed */
++	int stop;
++};
++
++static void *pthread_timer_thread(void *arg)
++{
++	struct pthread_timer *t = arg;
++
++	pthread_mutex_lock(&t->mu);
++	for (;;) {
++		while (!t->stop && t->armed_ns == 0)
++			pthread_cond_wait(&t->cv, &t->mu);
++		if (t->stop)
++			break;
++		lkl_ulong_t ns = t->armed_ns;
++		t->armed_ns = 0;
++		struct timespec ts;
++		clock_gettime(CLOCK_REALTIME, &ts);
++		ts.tv_sec += ns / 1000000000;
++		ts.tv_nsec += ns % 1000000000;
++		if (ts.tv_nsec >= 1000000000) {
++			ts.tv_sec += 1;
++			ts.tv_nsec -= 1000000000;
++		}
++		/* Keep the same deadline after a spurious wakeup. A new
++		 * arm takes precedence even if it races the timeout. */
++		int rc;
++		do {
++			rc = pthread_cond_timedwait(&t->cv, &t->mu, &ts);
++		} while (!rc && !t->stop && !t->armed_ns);
++		if (t->stop)
++			break;
++		if (rc == ETIMEDOUT && !t->armed_ns) {
++			void (*fn)(void) = t->fn;
++			pthread_mutex_unlock(&t->mu);
++			fn();
++			pthread_mutex_lock(&t->mu);
++		}
++	}
++	pthread_mutex_unlock(&t->mu);
++	return NULL;
++}
++
++static void *timer_alloc(void (*fn)(void))
++{
++	struct pthread_timer *t = calloc(1, sizeof(*t));
++
++	if (!t)
++		return NULL;
++	t->fn = fn;
++	if (pthread_mutex_init(&t->mu, NULL))
++		goto fail;
++	if (pthread_cond_init(&t->cv, NULL))
++		goto destroy_mutex;
++	if (!pthread_create(&t->thread, NULL, pthread_timer_thread, t))
++		return t;
++	pthread_cond_destroy(&t->cv);
++destroy_mutex:
++	pthread_mutex_destroy(&t->mu);
++fail:
++	free(t);
++	return NULL;
++}
++
++static int timer_set_oneshot(void *_timer, lkl_ulong_t ns)
++{
++	struct pthread_timer *t = _timer;
++
++	pthread_mutex_lock(&t->mu);
++	t->armed_ns = ns;
++	pthread_cond_signal(&t->cv);
++	pthread_mutex_unlock(&t->mu);
++	return 0;
++}
++
++static void timer_free(void *_timer)
++{
++	struct pthread_timer *t = _timer;
++
++	pthread_mutex_lock(&t->mu);
++	t->stop = 1;
++	pthread_cond_signal(&t->cv);
++	pthread_mutex_unlock(&t->mu);
++	pthread_join(t->thread, NULL);
++	pthread_mutex_destroy(&t->mu);
++	pthread_cond_destroy(&t->cv);
++	free(t);
++}
++#else
+ static void lkl_timer_callback(union sigval sv)
+ {
+ 	void (*fn)(void) = sv.sival_ptr;
+@@ -445,6 +542,7 @@
+
+ 	timer_delete(timer);
+ }
++#endif
+
+ static void panic(void)
+ {

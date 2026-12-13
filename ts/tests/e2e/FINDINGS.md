@@ -1055,3 +1055,18 @@ revalidate `index.html`.
 the Ubuntu 26.10 cloud image's partitions (GPT, ext4 `cloudimg-rootfs` / `BOOT`, BIOS boot, vfat
 `UEFI`), mount #1, download `/etc/os-release` (`VERSION_ID="26.10"`); every wasm request goes to
 `/wasm/<hash>/`. The web flows and the electron-wasm smoke flows pass.
+
+## F23 — Win64 shutdown can hang after a successful mount and read (FIXED under Wine, was High)
+
+`test_raw_mount.exe` printed the expected `hello.txt` on NTFS and APFS. Unmount
+and disk removal both returned zero, then `anyfs_kernel_halt()` stalled. On
+Wine 10 the main thread was in `RtlDeleteTimerQueueEx` via LKL's `timer_free`.
+Each new deadline created a separate timer, leaving earlier callbacks active.
+The old fork and upstream LKL both reproduced the hang when a 50 ms timer was
+immediately rearmed for 10 ms and callbacks were held open for 400 ms.
+
+`patches/linux/mingw/01-nt-host-timer.patch` reuses one thread pool timer per
+clock event device. Shutdown disarms it, cancels pending callbacks and waits for
+running callbacks. The rearm test fired once and returned. The rebuilt DLL
+passed 40 NTFS and 40 APFS reads under Wine, including process exit and image
+hash checks. Native Windows remains unverified.

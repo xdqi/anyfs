@@ -1,0 +1,38 @@
+LKL: print from the Emscripten worker without a main-thread proxy
+
+Ported from xdqi/lkl 73fd3bb61460.
+
+--- a/tools/lkl/lib/posix-host.c
++++ b/tools/lkl/lib/posix-host.c
+@@ -38,11 +38,31 @@
+ #define SHARE_SEM 0
+ #endif /* _POSIX_SEMAPHORES */
+
++#ifdef __wasm__
++#include <emscripten/console.h>
++#endif
++
+ static void print(const char *str, int len)
+ {
++#ifdef __wasm__
++	/*
++	 * write(STDOUT_FILENO) on a pthread worker proxies to the main thread
++	 * via postMessage, which is async — if the worker traps before the
++	 * message dispatches, the output is lost. emscripten_console_log is
++	 * synchronous (direct console.log call from the worker context) so
++	 * boot-time prints survive even when followed by a crash. Copy the
++	 * caller's buffer because it isn't NUL-terminated.
++	 */
++	char tmp[512];
++	int n = len < (int)sizeof(tmp) - 1 ? len : (int)sizeof(tmp) - 1;
++	memcpy(tmp, str, n);
++	tmp[n] = '\0';
++	emscripten_console_log(tmp);
++#else
+ 	int ret __attribute__((unused));
+
+ 	ret = write(STDOUT_FILENO, str, len);
++#endif
+ }
+
+ struct lkl_mutex {

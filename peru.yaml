@@ -3,30 +3,22 @@
 # To update: re-run `git ls-remote <url> <ref>` for each module and edit the rev: field,
 # or run `peru reup` (requires internet access and all modules to be reachable).
 #
-# NOTE: OOT filesystem drivers (OpenZFS, APFS, NTFS+) are still staged via scripts/oot_fs.sh
-# which layers patch sets onto deps/linux after peru sync. Migrating oot_fs.sh modules into
-# peru is a P2 item (requires splitting each driver into its own peru module with its own rev).
+# scripts/oot_fs.sh pins the filesystem drivers and applies the platform
+# series in patches/linux/ after sync. The Electron demo pins drivelist-anyfs
+# separately in ts/examples/electron-demo/scripts/fetch-drivelist.sh.
 #
-# NOTE: drivelist-anyfs is NOT included here — the local checkout at ~/drivelist-anyfs tracks
-# balena-io-modules/drivelist upstream (anyfs/main is a local-only branch with no public fork URL).
-# Add a drivelist module once the fork is published at a stable public URL.
-# `peru sync` fetches only the modules listed under `imports:`. llvm-wasm is
-# intentionally NOT imported here: it's the multi-GB LLVM monorepo and is only
-# needed by the (future) wasm-bundle job, which fetches it on demand via
-# `peru sync deps/llvm-wasm`-equivalent / `peru clone llvm-wasm`. Keeping it as a
-# pinned `git module` below (but unimported) keeps wasm-ld reproducible without
-# forcing the linux-amd64 / mingw64 jobs to clone all of LLVM.
+# Keep the LLVM monorepo out of the default imports. The Wasm build uses
+# scripts/fetch_wasm_ld.sh to install the patched linker separately.
 imports:
   linux:       deps/linux
   qemu:        deps/qemu
   util-linux:  deps/util-linux
   ksmbd-tools: deps/ksmbd-tools
   # llvm-wasm: deps/llvm-wasm        # NOT default-synced (multi-GB) — wasm job only; pinned module below
-  # drivelist: deps/drivelist-anyfs  # deferred: no confirmed public fork URL (see note above)
 
 git module linux:
-  url: https://github.com/xdqi/lkl.git
-  rev: 3d1672f57bbc3c8812f1bbbe37bec595491a304d  # branch lkl-anyfs (unified: linux-amd64 + mingw64 + wasm builds)
+  url: https://github.com/lkl/linux.git
+  rev: 642b93a78e92460fa95bb9fab0c9ed9565f3173d  # upstream master (Linux 6.18), platform patches in patches/linux/
 
 git module qemu:
   url: https://gitlab.com/qemu-project/qemu.git

@@ -34,8 +34,6 @@ LINUX_DIR="${LINUX_DIR:-$ANYFS_PATHS_LINUX_SRC}"
 # macvtap (off in the Darwin profile).
 SOURCES=(config fs iomem jmp_buf net posix-host utils virtio virtio_blk
          virtio_net virtio_net_fd virtio_net_pipe)
-# The Darwin patches those sources need (patches/linux/macho/series).
-PATCHES=(08-posix-host-darwin.patch 09-endian-darwin.patch)
 
 die() { echo "build_host_lib: $*" >&2; exit 1; }
 
@@ -85,9 +83,13 @@ trap 'rm -f "$lib.tmp"' EXIT
 lkl_out="${lkl_out:-$REPO_DIR/lkl-$target}"
 [[ -d "$lkl_out/tools/lkl/include/lkl" ]] || die "no generated headers in $lkl_out: run build_lkl.sh --targets=$target"
 # Read the tree, not oot_fs.sh's log: each patch must reverse cleanly.
-for p in "${PATCHES[@]}"; do
-    patch -p1 -R --dry-run --silent -d "$LINUX_DIR" < "$REPO_DIR/patches/linux/macho/$p" > /dev/null 2>&1 \
-        || die "$p is not applied to $LINUX_DIR: run scripts/oot_fs.sh stage --macho"
+for flavor in posix macho; do
+    patch_dir="$REPO_DIR/patches/linux/$flavor"
+    while IFS= read -r p; do
+        [[ -z "$p" || "$p" == \#* ]] && continue
+        patch -p1 -f -F0 -R --dry-run --silent -d "$LINUX_DIR" < "$patch_dir/$p" > /dev/null 2>&1 \
+            || die "$p is not applied to $LINUX_DIR: run scripts/oot_fs.sh stage --macho"
+    done < "$patch_dir/series"
 done
 # lkl.h and lkl_config.h include "lkl_autoconf.h" with quotes, which finds one
 # next to them before the Darwin profile on the -I path.

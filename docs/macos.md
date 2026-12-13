@@ -117,7 +117,10 @@ symbols of their static libraries. Under the two-level namespace nothing binds t
 On Linux, per arch (`ARCH` = arm64 or x86_64, `LKLD` = linux-arm64 or linux-amd64):
 
 ```sh
+# Use the upstream kernel and driver sources from the README.
+export LINUX_DIR="$PWD/deps/linux" OOT_DIR="$PWD/build-oot-fs"
 scripts/fetch_zig.sh
+scripts/oot_fs.sh fetch
 scripts/oot_fs.sh stage --macho
 scripts/gen_lkl_config.sh --targets=$LKLD && scripts/build_lkl.sh --targets=$LKLD
 scripts/macho/build_kernel_dylib.sh --arch=$ARCH

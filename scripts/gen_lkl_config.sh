@@ -17,7 +17,7 @@
 #   lkl-mingw64/        Win64 cross (x86_64-w64-mingw32-)
 #
 # Each tree contains its own .config plus tools/lkl/{Makefile.conf,
-# include/lkl_autoconf.h, ...}. Nothing is written into the kernel source tree.
+# include/lkl_autoconf.h, ...}. OOT links and patches go in the source tree.
 #
 # To build the configured target(s), use the companion script: build_lkl.sh
 set -e
@@ -581,13 +581,15 @@ patch_sunrpc_lkl_guard() {
     fi
     echo "Patched LKL rpcbind guard into net/sunrpc/svc.c"
 }
-patch_sunrpc_lkl_guard
 
-# Stage OOT filesystems (NTFS PLUS, etc.) into $LINUX_DIR. Idempotent —
-# re-running between iterations is safe. No --wasm here; the wasm-only
-# kernel patches (e.g. XFS computed-goto fix) are applied by the wasm
-# generator. See scripts/oot_fs.sh.
-LINUX_DIR="$LINUX_DIR" "$(dirname "$0")/oot_fs.sh" stage
+# The Windows timer fix only touches nt-host.c. Stage it once even when
+# configuring multiple MinGW and Linux targets in the same source tree.
+stage_args=()
+if [[ ",$TARGETS_REQ," == *,mingw*,* ]]; then
+    stage_args+=(--mingw)
+fi
+LINUX_DIR="$LINUX_DIR" "$(dirname "$0")/oot_fs.sh" stage "${stage_args[@]}"
+patch_sunrpc_lkl_guard
 
 # Clean stale lkl_autoconf.h from the source include dir. The kernel
 # build's autoconf step occasionally leaves an empty (or stale) copy

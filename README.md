@@ -157,19 +157,55 @@ anyfs_kernel_halt();
 
 - Linux (x86_64)
 - Meson ≥ 0.60, Ninja
-- Pre-built LKL (`liblkl.a`) from `linux/tools/lkl/`
+- LKL (`liblkl.a`) built from the pinned sources below
 - Optional: static GLib/GIO for GIO backend
 - Optional: static QEMU block libs for QEMU backend
+
+### Kernel sources
+
+[`peru.yaml`](peru.yaml) pins upstream `lkl/linux` for every target. The kernel
+already includes Win64 and libslirp support. The configuration scripts stage
+NTFS PLUS (including WOF decompression), APFS and OpenZFS from the revisions
+in [`scripts/oot_fs.sh`](scripts/oot_fs.sh). Loading the ZFS driver alone does
+not import a pool or mount a dataset.
+
+For a fresh checkout, prepare the sources before configuring a kernel. Keep
+`OOT_DIR` with its kernel tree because it stores the patch records too.
+
+```sh
+peru sync
+scripts/fetch_zig.sh
+export LINUX_DIR="$PWD/deps/linux"
+export OOT_DIR="$PWD/build-oot-fs"
+scripts/oot_fs.sh fetch
+scripts/gen_lkl_config.sh --targets=linux-amd64
+scripts/build_lkl.sh --targets=linux-amd64
+```
+
+`gen_lkl_config.sh` adds the NFS rpcbind guard and selects the Windows timer
+fix for MinGW. `gen_lkl_config_wasm.sh` applies the Wasm syscall, linker, XFS
+and console patches. For [macOS](docs/macos.md), run
+`scripts/oot_fs.sh stage --macho` before building the host library.
+Darwin and Wasm share the pthread
+timer in [`patches/linux/posix`](patches/linux/posix). Run
+`tests/test_lkl_patches.sh deps/linux` on fresh sources to exercise the patch
+series in a temporary copy.
+
+When migrating from `lkl-anyfs`, keep the old tree separate. It already has a
+Wasm port. Use a fresh `deps/linux` and `OOT_DIR` as above, and clear any old
+`paths.linux_src` and `paths.ksmbd_tools` overrides in `build.user.toml` for
+the application build. `fetch --update` discards local changes in driver
+checkouts that need to move to a new revision.
 
 ### Build Configurations
 
 ```bash
 # Minimal (raw backend only)
-meson setup builddir -Dlkl_root=$HOME/linux/tools/lkl
+meson setup builddir -Dlkl_src=deps/linux
 
 # Full (raw + GIO + QEMU)
 meson setup builddir --default-library=static \
-    -Dlkl_root=$HOME/linux/tools/lkl \
+    -Dlkl_src=deps/linux \
     -Dglib_root=$HOME/glib -Denable_gio=true \
     -Denable_qemu=true \
     -Dqemu_root=$HOME/qemu \
@@ -201,9 +237,9 @@ anyfs-reader includes two userspace file servers that expose disk-image partitio
 
 ```bash
 # Build the servers
-meson setup builddir-ksmbd -Dlkl_root=$HOME/linux/tools/lkl \
-    -Denable_ksmbd=true -Dksmbd_tools_root=$HOME/ksmbd-tools
-ninja -C builddir-ksmbd anyfs-ksmbd anyfs-nfsd
+meson setup builddir-ksmbd -Dlkl_src=deps/linux \
+    -Denable_ksmbd=true -Dksmbd_tools_root=deps/ksmbd-tools
+ninja -C builddir-ksmbd anyfs-ksmbd anyfs-nfsd src/lspart/anyfs-lspart
 
 # Discover partition paths first
 ./builddir-ksmbd/src/lspart/anyfs-lspart disk.img

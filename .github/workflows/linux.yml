@@ -10,8 +10,7 @@ name: linux
 # sysroot built by scripts/build_linux_sysroot.sh, so the runner's distro
 # doesn't reach the output; check_linux_abi.sh gates the tarball.
 #
-# LKL kernel:  deps/linux  (via peru — xdqi/lkl@lkl-anyfs, unified ref for
-#               linux-amd64 + mingw64 + wasm; see peru.yaml for pinned SHA)
+# LKL kernel:  deps/linux  (upstream lkl/linux, pinned in peru.yaml)
 # QEMU:        deps/qemu   (see peru.yaml for the pinned release and SHA)
 # ksmbd-tools: deps/ksmbd-tools (via peru — pinned SHA)
 #

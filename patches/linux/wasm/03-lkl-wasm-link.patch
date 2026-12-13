@@ -1,0 +1,177 @@
+LKL: build the relocatable wasm kernel and preserve its data symbols
+
+Ported from xdqi/lkl 4fe51b038af5, 233a72adf2db and 24c629b1cedc.
+
+--- a/arch/lkl/Makefile
++++ b/arch/lkl/Makefile
+@@ -15,6 +15,9 @@
+ LINUXINCLUDE := -isystem arch/lkl/include/system $(LINUXINCLUDE)
+ # workaround for https://gcc.gnu.org/bugzilla/show_bug.cgi?id=52991
+ KBUILD_CFLAGS += -mno-ms-bitfields -D__DISABLE_EXPORTS
++else ifneq (,$(filter wasm32 wasm64,$(exec_format)))
++# The wasm assembler cannot encode ELF export labels.
++KBUILD_CFLAGS += -D__DISABLE_EXPORTS
+ else ifneq (,$(CONFIG_OUTPUT_FORMAT))
+ $(error Unrecognized platform: $(CONFIG_OUTPUT_FORMAT))
+ endif
+@@ -93,6 +96,17 @@
+ # making it miss real vmlinux content changes). Instead, write to a tmp file
+ # and cmp before replacing, so $@'s mtime is preserved on no-op rebuilds and
+ # downstream consumers (e.g. tools/lkl/liblkl.a) are not relinked needlessly.
++ifneq (,$(filter wasm32 wasm64,$(exec_format)))
++# llvm-objcopy cannot localize wasm globals. Preserve the relocatable object
++# and extract the signatures emitted into the syscall_defs custom section.
++quiet_cmd_link_lkl = COPY    $@
++      cmd_link_lkl = cmp -s $< $@ || cp $< $@
++quiet_cmd_gen_syscall_defs = OBJCOPY $@
++      cmd_gen_syscall_defs = $(OBJCOPY) --dump-section syscall_defs=$@.raw $< && \
++                             sed 's/\x0//g' $@.raw > $@.new && rm -f $@.raw && \
++                             { if cmp -s $@.new $@; then rm -f $@.new; \
++                               else mv -f $@.new $@; fi; }
++else
+ quiet_cmd_link_lkl = OBJCOPY $@
+       cmd_link_lkl = $(OBJCOPY) $(if $(KEEP_EH_FRAMES),,-R .eh_frame) \
+                      -R .syscall_defs \
+@@ -101,15 +115,17 @@
+                      { if cmp -s $@.new $@; then rm -f $@.new; \
+                        else mv -f $@.new $@; fi; }
+
+-lkl.o: vmlinux
+-	$(call cmd,link_lkl)
+-
+ quiet_cmd_gen_syscall_defs = OBJCOPY $@
+       cmd_gen_syscall_defs = $(OBJCOPY) -j .syscall_defs -O binary \
+                              --set-section-flags .syscall_defs=alloc $< $@.raw && \
+                              sed 's/\x0//g' $@.raw > $@.new && rm -f $@.raw && \
+                              { if cmp -s $@.new $@; then rm -f $@.new; \
+                                else mv -f $@.new $@; fi; }
++
++endif
++
++lkl.o: vmlinux
++	$(call cmd,link_lkl)
+
+ arch/lkl/include/generated/uapi/asm/syscall_defs.h: vmlinux
+ 	$(call cmd,gen_syscall_defs)
+--- a/arch/lkl/kernel/vmlinux.lds.S
++++ b/arch/lkl/kernel/vmlinux.lds.S
+@@ -3,13 +3,51 @@
+ // an empty linker script to avoid section merging. For additional information
+ // refer to arch/lkl/Makefile.postlink.
+ #if !defined(CONFIG_LKL_FUZZING) || defined(LKL_FUZZING_POSTLINK)
++
++#ifdef __wasm__
++/*
++ * wasm-ld's GNU-ld-style SECTIONS support (Joel Severin's linux-wasm patch +
++ * our LKL-side extensions) is more restricted than full GNU ld:
++ *   - SORT_BY_ALIGNMENT() is unsupported; turn it into a no-op.
++ *   - Script-defined symbols can't be re-read inside a dot expression, so the
++ *     generic INIT_TASK_DATA pattern `. = __start_init_stack + THREAD_SIZE`
++ *     fails. Override with a literal ALIGN(THREAD_SIZE) instead.
++ *   - STABS_DEBUG / DWARF_DEBUG sections use `.foo 0 : {...}` which wasm-ld
++ *     rejects ("setting address for .stab to 0"). Drop them - we keep
++ *     symbols/relocs in the wasm `linking` section, not DWARF.
++ */
++#define SORT_BY_ALIGNMENT(files) files
++#endif /* __wasm__ */
++
+ #include <asm/vmlinux.lds.h>
+ #include <asm/thread_info.h>
+ #include <asm/page.h>
+ #include <asm/cache.h>
+ #include <linux/export.h>
+
++#ifdef __wasm__
++/*
++ * Drop the script-defined symbols (init_stack, __start_init_stack,
++ * __end_init_stack, init_thread_union). Script-defined data symbols are
++ * emitted with WASM_SYMBOL_ABSOLUTE in the wasm linking section; emcc's
++ * stock wasm-ld doesn't resolve those against a real segment in the final
++ * link, so relocations referencing them get baked to 0 (we observed
++ * init_task.stack == NULL after final link). Instead init/init_task.c
++ * provides them as C-level aliases of init_thread_info, which IS a real
++ * DATA symbol bound to the section.
++ */
++#undef INIT_TASK_DATA
++#define INIT_TASK_DATA(align)						\
++	. = ALIGN(align);						\
++	KEEP(*(.data..init_thread_info))
++
++#undef STABS_DEBUG
++#define STABS_DEBUG
++#undef DWARF_DEBUG
++#define DWARF_DEBUG
++#else
+ OUTPUT_FORMAT(CONFIG_OUTPUT_FORMAT)
++#endif /* __wasm__ */
+
+ jiffies = jiffies_64;
+
+--- a/arch/lkl/kernel/setup.c
++++ b/arch/lkl/kernel/setup.c
+@@ -22,6 +22,13 @@
+ void (*pm_power_off)(void) = NULL;
+ static unsigned long mem_size = 64 * 1024 * 1024;
+
++#ifdef __wasm__
++/* init_thread_info comes first in this section. Reserve the remaining
++ * stack space using the configured layout of struct thread_info. */
++char __wasm_init_thread_info_pad[THREAD_SIZE - sizeof(struct thread_info)]
++	__attribute__((__used__, __section__(".data..init_thread_info")));
++#endif
++
+ struct screen_info screen_info;
+
+ static long lkl_panic_blink(int state)
+--- a/include/linux/instruction_pointer.h
++++ b/include/linux/instruction_pointer.h
+@@ -7,7 +7,18 @@
+ #define _RET_IP_		(unsigned long)__builtin_return_address(0)
+
+ #ifndef _THIS_IP_
++#ifdef __wasm__
++/*
++ * wasm has no computed-goto support and no meaningful PC concept exposed to
++ * userland code (wasm functions are opaque indices, not addresses). The
++ * address-of-label trick used here doesn't lower; use 0 instead - _THIS_IP_
++ * is consumed by lockdep / tracing / WARN paths that only treat it as an
++ * opaque token.
++ */
++#define _THIS_IP_  0UL
++#else
+ #define _THIS_IP_  ({ __label__ __here; __here: (unsigned long)&&__here; })
++#endif
+ #endif
+
+ #endif /* _LINUX_INSTRUCTION_POINTER_H */
+--- a/init/init_task.c
++++ b/init/init_task.c
+@@ -232,4 +232,27 @@
+  */
+ #ifndef CONFIG_THREAD_INFO_IN_TASK
+ struct thread_info init_thread_info __init_thread_info = INIT_THREAD_INFO(init_task);
+-#endif
++
++#ifdef __wasm__
++/*
++ * On the wasm target the asm-generic linker script's script-defined
++ * names (init_stack, init_thread_union) get emitted as
++ * WASM_SYMBOL_ABSOLUTE entries; emcc's stock wasm-ld doesn't resolve
++ * absolute data symbols against real segments, so relocations against
++ * them bake to zero in the final link (observed: init_task.stack == NULL,
++ * init_idle trapping on `*(idle->stack + 8) = 0`).
++ *
++ * arch/lkl drops the script assignments (see arch/lkl/kernel/vmlinux.lds.S)
++ * and pads .data..init_thread_info to THREAD_SIZE (see
++ * arch/lkl/kernel/setup.c). Here we provide init_stack and
++ * init_thread_union as C-level aliases of init_thread_info — same
++ * address, real DATA symbols that wasm-ld resolves correctly. The alias
++ * target must live in the same translation unit, which is why this lives
++ * here rather than in arch code.
++ */
++extern unsigned long init_stack[THREAD_SIZE / sizeof(unsigned long)]
++	__attribute__((alias("init_thread_info")));
++extern union thread_union init_thread_union
++	__attribute__((alias("init_thread_info")));
++#endif
++#endif

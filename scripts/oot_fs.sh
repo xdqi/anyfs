@@ -1,30 +1,24 @@
 #!/bin/bash
 # Stage out-of-tree filesystem drivers (and target-specific kernel patches)
-# into $LINUX_DIR. Reversible — `unstage` puts the kernel tree back to
-# pristine.
+# into $LINUX_DIR. Use the same LINUX_DIR and OOT_DIR to unstage them.
 #
 # Subcommands:
 #   fetch [--update]                  clone ~/oot-fs/{zfs,apfs,ntfsplus} at the
 #                                     pinned revs; --update also moves existing
 #                                     checkouts to the pins (discarding edits).
-#   stage [--wasm] [--macho]          apply OOT symlinks + Kconfig/Makefile
-#                                     hooks. With --wasm / --macho, also apply
-#                                     patches/linux/<flavor>/series against
-#                                     $LINUX_DIR. The macho patches touch only
-#                                     the LKL host library (macOS port), under
-#                                     __APPLE__ or Darwin-only header values:
-#                                     no-ops for the elf/pe/wasm builds.
-#   unstage [--wasm] [--macho]        reverse everything stage applied.
+#   stage [--wasm] [--macho] [--mingw]  add OOT symlinks and Kconfig/Kbuild
+#                                       hooks, then apply platform patches.
+#                                       Wasm and Darwin share POSIX timers.
+#   unstage [same flags]              remove OOT hooks and selected patches.
 #   status                            show currently staged drivers + patches.
 #
 # Layout assumptions:
 #   $LINUX_DIR              kernel tree (default ~/linux)
 #   $OOT_DIR                ~/oot-fs/ — OOT FS git checkouts
-#   $REPO_DIR/patches/linux/<flavor>/series — quilt-style series file (wasm, macho)
-#   $REPO_DIR/scripts/oot_fs/      — per-driver helper data (apfs.Kconfig.in, etc.)
+#   $REPO_DIR/patches/linux/<flavor>/series — quilt-style series file per platform
+#   $REPO_DIR/scripts/oot_fs/      — per-driver helper data (apfs.Kconfig, etc.)
 #
-# Anything we add to ~/linux is wrapped in marker blocks so unstage can
-# remove them deterministically:
+# Marker blocks identify the changes to fs/Kconfig and fs/Makefile.
 #
 #   # === BEGIN anyfs-reader OOT ===
 #   ... added lines ...
@@ -115,9 +109,12 @@ append_marker_block() {
     } >> "$file"
 }
 
-# Apply patches/linux/<flavor>/series to $LINUX_DIR. Records each applied patch
-# in $OOT_DIR/.applied.<flavor> so unstage --<flavor> can reverse exactly the
-# same set. $1 is the flavor: wasm | macho.
+# Require exact context and an explicit direction. Offsets are expected
+# when other series have changed the same file, so suppress .orig backups.
+linux_patch() {
+    patch -d "$LINUX_DIR" -p1 -f -F0 --silent --no-backup-if-mismatch "$@"
+}
+
 apply_patch_series() {
     local flavor="$1"
     local dir="$REPO_DIR/patches/linux/$flavor"
@@ -135,10 +132,10 @@ apply_patch_series() {
 
         # Idempotent — if a forward dry-run fails, but a reverse dry-run
         # succeeds, treat the patch as already applied.
-        if (cd "$LINUX_DIR" && patch -p1 --dry-run --silent < "$patch_file") >/dev/null 2>&1; then
-            (cd "$LINUX_DIR" && patch -p1 --silent < "$patch_file") || die "apply $p failed"
+        if linux_patch --dry-run < "$patch_file" >/dev/null 2>&1; then
+            linux_patch < "$patch_file" || die "apply $p failed"
             log "applied $flavor patch: $p"
-        elif (cd "$LINUX_DIR" && patch -p1 -R --dry-run --silent < "$patch_file") >/dev/null 2>&1; then
+        elif linux_patch -R --dry-run < "$patch_file" >/dev/null 2>&1; then
             log "$flavor patch already applied: $p"
         else
             die "$flavor patch $p neither applies forward nor is already applied"
@@ -156,20 +153,20 @@ revert_patch_series() {
     [[ -f "$applied_log" ]] || { log "no $flavor patches recorded"; return 0; }
 
     # Reverse-apply in reverse order.
-    tac "$applied_log" | while IFS= read -r p; do
+    while IFS= read -r p; do
         [[ -z "$p" ]] && continue
         local patch_file="$dir/$p"
-        [[ -f "$patch_file" ]] || { log "WARN: missing $patch_file for unstage"; continue; }
+        [[ -f "$patch_file" ]] || die "missing $patch_file for unstage"
 
-        if (cd "$LINUX_DIR" && patch -p1 -R --dry-run --silent < "$patch_file") >/dev/null 2>&1; then
-            (cd "$LINUX_DIR" && patch -p1 -R --silent < "$patch_file") || die "revert $p failed"
+        if linux_patch -R --dry-run < "$patch_file" >/dev/null 2>&1; then
+            linux_patch -R < "$patch_file" || die "revert $p failed"
             log "reverted $flavor patch: $p"
-        elif (cd "$LINUX_DIR" && patch -p1 --dry-run --silent < "$patch_file") >/dev/null 2>&1; then
+        elif linux_patch --dry-run < "$patch_file" >/dev/null 2>&1; then
             log "$flavor patch already reverted: $p"
         else
-            log "WARN: $p did not reverse cleanly (kernel tree changed?)"
+            die "$p did not reverse cleanly (kernel tree changed?)"
         fi
-    done
+    done < <(tac "$applied_log")
 
     rm -f "$applied_log"
 }
@@ -213,21 +210,27 @@ cmd_fetch() {
     fetch_one zfs      "$ZFS_REPO"      "$ZFS_REV"
 }
 
-# Stage out-of-tree FS drivers. Phase-aware — for the initial wasm/XFS
-# phase 0 work, only the wasm patch layer matters; the OOT symlinking
-# branches below are no-ops until ~/oot-fs/{ntfsplus,apfs,zfs} exist.
-cmd_stage() {
-    ensure_linux
-    local want_wasm=0 want_macho=0
-    while [[ $# -gt 0 ]]; do
-        case "$1" in
-            --wasm) want_wasm=1; shift ;;
-            --macho) want_macho=1; shift ;;
-            *) die "stage: unknown arg $1" ;;
+# The old fork embeds its own Wasm port. Never record those built-in
+# changes as reversible patches or modify a partially staged fork.
+parse_platforms() {
+    want_wasm=0 want_macho=0 want_mingw=0
+    for arg in "$@"; do
+        case "$arg" in
+            --wasm)  want_wasm=1 ;;
+            --macho) want_macho=1 ;;
+            --mingw) want_mingw=1 ;;
+            *) die "unknown platform flag $arg" ;;
         esac
     done
+    if (( $# )) && grep -q '^struct wasm_timer {' "$LINUX_DIR/tools/lkl/lib/posix-host.c"; then
+        die "legacy lkl-anyfs tree at $LINUX_DIR. Use the lkl/linux revision in peru.yaml with a separate OOT_DIR (see README.md)."
+    fi
+}
 
-    # OOT symlinks (phases 1-3) ────────────────────────────────────────────
+cmd_stage() {
+    ensure_linux
+    parse_platforms "$@"
+
     stage_ntfsplus
     stage_apfs
     stage_zfs
@@ -236,12 +239,18 @@ cmd_stage() {
     rebuild_fs_kconfig_block
     rebuild_fs_makefile_block
 
-    # target-specific kernel patches ───────────────────────────────────────
-    if [[ $want_wasm -eq 1 ]]; then
+    # Emscripten and Darwin both need the same pthread timer implementation.
+    if (( want_wasm || want_macho )); then
+        apply_patch_series posix
+    fi
+    if (( want_wasm )); then
         apply_patch_series wasm
     fi
-    if [[ $want_macho -eq 1 ]]; then
+    if (( want_macho )); then
         apply_patch_series macho
+    fi
+    if (( want_mingw )); then
+        apply_patch_series mingw
     fi
 
     log "stage complete"
@@ -249,22 +258,19 @@ cmd_stage() {
 
 cmd_unstage() {
     ensure_linux
-    local want_wasm=0 want_macho=0
-    while [[ $# -gt 0 ]]; do
-        case "$1" in
-            --wasm) want_wasm=1; shift ;;
-            --macho) want_macho=1; shift ;;
-            *) die "unstage: unknown arg $1" ;;
-        esac
-    done
+    parse_platforms "$@"
 
-    # Reverse of cmd_stage's apply order, in case the two series ever
-    # touch the same file.
-    if [[ $want_macho -eq 1 ]]; then
+    if (( want_mingw )); then
+        revert_patch_series mingw
+    fi
+    if (( want_macho )); then
         revert_patch_series macho
     fi
-    if [[ $want_wasm -eq 1 ]]; then
+    if (( want_wasm )); then
         revert_patch_series wasm
+    fi
+    if [[ ! -f "$OOT_DIR/.applied.wasm" && ! -f "$OOT_DIR/.applied.macho" ]]; then
+        revert_patch_series posix
     fi
 
     strip_marker_block "$LINUX_DIR/fs/Kconfig"
@@ -300,7 +306,7 @@ cmd_status() {
         fi
     done
     echo
-    for flavor in wasm macho; do
+    for flavor in posix wasm macho mingw; do
         if [[ -f "$OOT_DIR/.applied.$flavor" ]]; then
             echo "  $flavor patches applied:"
             sed 's/^/    /' "$OOT_DIR/.applied.$flavor"
@@ -310,11 +316,7 @@ cmd_status() {
     done
 }
 
-# ── per-driver staging (phases 1-3 fill these in) ───────────────────────────
-# All four functions are intentionally no-ops when the corresponding
-# ~/oot-fs/<name> directory doesn't exist yet. That lets phase 0 run
-# `oot_fs.sh stage --wasm` without forcing the user to clone repos that
-# aren't needed until phase 1+.
+# Each driver is optional. Platform patches also work without driver checkouts.
 
 stage_ntfsplus() {
     local src="$OOT_DIR/ntfsplus"
@@ -851,7 +853,7 @@ case "${1:-}" in
     unstage) shift; cmd_unstage "$@" ;;
     status)  shift; cmd_status  "$@" ;;
     ""|-h|--help)
-        sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
         ;;
     *) die "unknown subcommand: $1 (try: fetch|stage|unstage|status)" ;;
 esac

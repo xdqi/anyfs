@@ -5,7 +5,7 @@
 [paths]
 # Where peru syncs source dependencies (relative to repo root).
 deps_root   = "deps"
-# Linux kernel / LKL source tree (peru: deps/linux, pinned to xdqi/lkl@lkl-anyfs).
+# Upstream lkl/linux source tree. See peru.yaml for the pinned revision.
 linux_src   = ""            # "" => <deps_root>/linux
 qemu_src    = ""            # "" => <deps_root>/qemu
 util_linux  = ""            # "" => <deps_root>/util-linux

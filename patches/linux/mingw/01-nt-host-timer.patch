@@ -1,0 +1,97 @@
+Subject: [PATCH] lkl: nt: Rearm one thread pool timer per clock event device
+
+Each call to timer_set_oneshot() creates another queue timer and loses
+its handle. Old deadlines remain live after the kernel reprograms the
+clock. On Wine 10, deleting a queue with multiple active callbacks can
+spin indefinitely in RtlDeleteTimerQueueEx() during lkl_sys_halt().
+The spin occurs before Wine checks the completion event argument.
+
+Use one Windows thread pool timer per host timer. Reprogram it with a
+relative deadline rounded up to the next 100 ns unit. Disarm the timer,
+cancel pending callbacks and drain running callbacks before freeing the
+context. This also avoids leaking the completion event on shutdown.
+
+---
+diff --git a/tools/lkl/lib/nt-host.c b/tools/lkl/lib/nt-host.c
+--- a/tools/lkl/lib/nt-host.c
++++ b/tools/lkl/lib/nt-host.c
+@@ -170,10 +170,18 @@
+ }
+
+ struct timer {
+-	HANDLE queue;
++	PTP_TIMER handle;
+ 	void (*callback)(void);
+ };
+
++static void CALLBACK timer_callback(PTP_CALLBACK_INSTANCE instance, void *arg,
++				    PTP_TIMER handle)
++{
++	struct timer *t = arg;
++
++	t->callback();
++}
++
+ static void *timer_alloc(void (*fn)(void))
+ {
+ 	struct timer *t;
+@@ -182,8 +190,8 @@
+ 	if (!t)
+ 		return NULL;
+
+-	t->queue = CreateTimerQueue();
+-	if (!t->queue) {
++	t->handle = CreateThreadpoolTimer(timer_callback, t, NULL);
++	if (!t->handle) {
+ 		free(t);
+ 		return NULL;
+ 	}
+@@ -193,36 +201,28 @@
+ 	return t;
+ }
+
+-static void CALLBACK timer_callback(void *arg, BOOLEAN TimerOrWaitFired)
+-{
+-	struct timer *t = (struct timer *)arg;
+-
+-	if (TimerOrWaitFired)
+-		t->callback();
+-}
+-
+ static int timer_set_oneshot(void *timer, lkl_ulong_t ns)
+ {
+ 	struct timer *t = (struct timer *)timer;
+-	HANDLE tmp;
+-	unsigned long ms = ns / 1000000 + !!(ns % 1000000);
++	LARGE_INTEGER due;
++	FILETIME when;
+
+-	if (ms >= INFINITE)
+-		ms = INFINITE - 1;
+-
+-	return !CreateTimerQueueTimer(&tmp, t->queue, timer_callback, t,
+-				      ms, 0, 0);
++	/* Negative FILETIME values are relative, in units of 100 ns. */
++	due.QuadPart = -(LONGLONG)(ns / 100 + !!(ns % 100));
++	when.dwLowDateTime = due.LowPart;
++	when.dwHighDateTime = due.HighPart;
++	SetThreadpoolTimer(t->handle, &when, 0, 0);
++	return 0;
+ }
+
+ static void timer_free(void *timer)
+ {
+-	struct timer *t = (struct timer *)timer;
+-	HANDLE completion;
++	struct timer *t = timer;
+
+-	completion = CreateEvent(NULL, FALSE, FALSE, NULL);
+-	DeleteTimerQueueEx(t->queue, completion);
+-	WaitForSingleObject(completion, INFINITE);
++	SetThreadpoolTimer(t->handle, NULL, 0, 0);
++	WaitForThreadpoolTimerCallbacks(t->handle, TRUE);
++	CloseThreadpoolTimer(t->handle);
+ 	free(t);
+ }
+
+ static void panic(void)

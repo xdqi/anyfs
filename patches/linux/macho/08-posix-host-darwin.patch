@@ -1,3 +1,7 @@
+LKL: adapt stack discovery, semaphores, mmap and vectored I/O to Darwin
+
+The pthread timer shared with Emscripten is in the posix series.
+
 --- a/tools/lkl/lib/posix-host.c
 +++ b/tools/lkl/lib/posix-host.c
 @@ -17,7 +17,9 @@
@@ -10,10 +14,11 @@
  #include <sys/mman.h>
  #include <poll.h>
  #include <limits.h>
-@@ -28,6 +30,17 @@
+@@ -30,6 +32,17 @@
+
  /* Let's see if the host has semaphore.h */
  #include <unistd.h>
- 
++
 +/*
 + * POSIX defines _POSIX_SEMAPHORES == -1 as "unsupported", yet macOS, which
 + * defines it that way, still declares and exports sem_init() -- it fails with
@@ -24,14 +29,13 @@
 +#if defined(_POSIX_SEMAPHORES) && _POSIX_SEMAPHORES < 0
 +#undef _POSIX_SEMAPHORES
 +#endif
-+
+
  #ifdef _POSIX_SEMAPHORES
  #include <semaphore.h>
- /* TODO(pscollins): We don't support fork() for now, but maybe one day
-@@ -277,6 +290,28 @@
+@@ -260,6 +273,28 @@
  #define pthread_getattr_np pthread_attr_get_np
  #endif
- 
+
 +#ifdef __APPLE__
 +/*
 + * Darwin has no pthread_getattr_np(). It exposes the stack directly, but
@@ -57,35 +61,15 @@
  void *thread_stack(lkl_ulong_t *size)
  {
  	pthread_attr_t thread_attr;
-@@ -296,6 +331,7 @@
- 
+@@ -279,6 +314,7 @@
+
  	return thread_stack;
  }
 +#endif /* __APPLE__ */
- 
+
  static struct lkl_tls_key *tsd_alloc(void (*destructor)(void *))
  {
-@@ -417,12 +453,14 @@
- 	return 1e9*ts.tv_sec + ts.tv_nsec;
- }
- 
--#ifdef __wasm__
-+#if defined(__wasm__) || defined(__APPLE__)
- /*
-- * emscripten declares POSIX timer_create/timer_settime/timer_delete in
-- * <time.h> but does not implement them. Emulate one-shot timers with a
-- * dedicated pthread per timer: the thread sleeps on a condvar (or until the
-- * armed deadline), fires the callback, and loops. -pthread is required.
-+ * Both emscripten and macOS declare POSIX timer_create/timer_settime/
-+ * timer_delete in <time.h> without implementing them (on macOS the symbols do
-+ * not exist at all, so it is a link error rather than a runtime one). Emulate
-+ * one-shot timers with a dedicated pthread per timer: the thread sleeps on a
-+ * condvar (or until the armed deadline), fires the callback, and loops.
-+ * -pthread is required.
-  */
- struct wasm_timer {
- 	pthread_t thread;
-@@ -598,6 +636,21 @@
+@@ -489,6 +525,21 @@
  #ifndef MAP_NORESERVE
  #define MAP_NORESERVE 0
  #endif
@@ -107,8 +91,8 @@
  #elif defined(__linux__)
  #ifndef MAP_FIXED_NOREPLACE
  #define MAP_FIXED_NOREPLACE 0
-@@ -653,6 +706,13 @@
- 
+@@ -548,6 +599,13 @@
+
  	if (ret == MAP_FAILED)
  		return NULL;
 +#ifdef __APPLE__
@@ -120,11 +104,11 @@
 +#endif
  	return ret;
  }
- #endif // LKL_HOST_CONFIG_MMU
-@@ -776,6 +836,38 @@
+
+@@ -680,6 +738,38 @@
  	return pwrite(fd, (const void *)buf, len, off);
  }
- 
+
 +#if defined(__APPLE__) && defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && \
 +	__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ < 110000
 +/*

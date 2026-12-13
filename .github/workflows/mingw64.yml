@@ -14,11 +14,7 @@ name: mingw64
 # anyfs-winfsp.exe is intentionally skipped: WinFSP headers aren't available
 # in CI, and the server tarball doesn't need the FUSE frontend.
 #
-# LKL kernel:  deps/linux  (via peru — xdqi/lkl@lkl-anyfs, unified ref for
-#               linux-amd64 + mingw64 + wasm; replaces the former separate
-#               xdqi/lkl@lkl-win64-6.18 clone. The LLP64 / page-folio fixes
-#               from the win64 port are merged into the unified lkl-anyfs
-#               branch; see peru.yaml for the pinned SHA.)
+# LKL kernel:  deps/linux  (upstream lkl/linux, pinned in peru.yaml)
 # QEMU:        deps/qemu   (see peru.yaml for the pinned release and SHA)
 # ksmbd-tools: deps/ksmbd-tools (via peru; source-only — anyfs-ksmbd compiles
 #               selected .c files directly; the userspace binaries aren't shipped)
@@ -125,7 +121,7 @@ jobs:
           # msys.kosaka.moe/repo and [mingw64] at repo.msys2.org.
           sudo "${MSYS_CROSS_PREFIX}/bin/msys-pacman" -Sy --noconfirm
           # cygwin-gcc is required by the LKL-side x86_64-w64-mingw32-gcc
-          # wrapper (tools/lkl/bin/) on xdqi/lkl@lkl-anyfs: kernel-side
+          # wrapper (tools/lkl/scripts/win64-cc.sh). Kernel-side
           # objects compile/link through cygwin-gcc (LP64) to avoid the
           # IMAGE_REL_AMD64_REL32 overflow that MinGW ld hits on the
           # ~320 MiB lkl.o; user-space side stays on mingw-gcc (LLP64).

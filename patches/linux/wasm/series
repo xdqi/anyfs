@@ -1,1 +1,4 @@
 01-xfs-this-address-wasm.patch
+02-lkl-wasm-syscalls.patch
+03-lkl-wasm-link.patch
+04-lkl-wasm-console.patch
