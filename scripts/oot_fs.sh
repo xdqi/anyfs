@@ -49,9 +49,9 @@ NTFSPLUS_REPO="https://github.com/namjaejeon/linux-ntfs"
 # source lines) are written against these trees, so a pin bump is a
 # deliberate, tested edit. CI's oot-fs cache key hashes this file, so moving
 # a pin also invalidates the cached checkouts.
-ZFS_REV="8f6f4bcb544ca650fd3796f059dd209dbe0bafa2"
-APFS_REV="628b6810e46bcdd423189d2c66295258e10090dc"
-NTFSPLUS_REV="5893a4b30e4a821348ab158f594f2c3c9409694e"
+ZFS_REV="47e36ce1d587e8048b2a0596c4c95e95a932c99d"       # master, 2.4.99
+APFS_REV="80f5db04ecd3b240fee4c67829a5b5465f11f63f"      # v0.3.22
+NTFSPLUS_REV="fdfea0c9a7b4e294daffa839e76bb41d69ec192c"  # main
 
 die()  { echo "oot_fs: $*" >&2; exit 1; }
 log()  { echo "oot_fs: $*"; }
@@ -327,19 +327,18 @@ stage_ntfsplus() {
     #
     # Idempotent — repeating these seds against an already-renamed tree is a
     # no-op (the source pattern no longer matches anything).
-    if grep -q '\bNTFS_FS\b' "$src/Kconfig" 2>/dev/null; then
+    if grep -qE '\bNTFS_FS(_WOF_COMPRESSION)?\b' "$src/Kconfig" 2>/dev/null; then
         log "renaming NTFS PLUS Kconfig symbols (NTFS_* -> NTFSPLUS_*)"
-        # Order matters: do POSIX_ACL first so the bare NTFS_FS rename
-        # doesn't accidentally chop into NTFS_FS_POSIX_ACL.
         sed -i \
+            -e 's/\bNTFS_FS_WOF_COMPRESSION\b/NTFSPLUS_FS_WOF_COMPRESSION/g' \
             -e 's/\bNTFS_FS_POSIX_ACL\b/NTFSPLUS_FS_POSIX_ACL/g' \
             -e 's/\bNTFS_DEBUG\b/NTFSPLUS_DEBUG/g' \
             -e 's/\bNTFS_FS\b/NTFSPLUS_FS/g' \
             "$src/Kconfig"
-        # Makefile: rename the Kconfig refs only. Leave the
-        # `-DCONFIG_NTFS_FS_POSIX_ACL=1` C-side macro alone — the driver's
-        # *.c files still test that exact symbol.
+        # Rename the Make variables. Keep both -D flags under their
+        # upstream names because the driver tests those names in C.
         sed -i \
+            -e 's/$(CONFIG_NTFS_FS_WOF_COMPRESSION)/$(CONFIG_NTFSPLUS_FS_WOF_COMPRESSION)/g' \
             -e 's/CONFIG_NTFS_DEBUG/CONFIG_NTFSPLUS_DEBUG/g' \
             -e 's/CONFIG_NTFS_FS\b/CONFIG_NTFSPLUS_FS/g' \
             "$src/Makefile"
@@ -358,18 +357,16 @@ stage_apfs() {
     local src="$OOT_DIR/apfs"
     [[ -d "$src" ]] || return 0
 
-    # 1. Generate version.h (super.c includes it; the upstream Makefile
-    #    runs genver.sh in its default target — we skip that target so do it
-    #    here). Idempotent: re-running just refreshes the header.
-    # Keep the old file (and its mtime) when the regenerated one is the same.
-    [[ -f "$src/version.h" ]] && cp -p "$src/version.h" "$src/version.h.keep"
-    (cd "$src" && ./genver.sh) >/dev/null 2>&1 || \
-        echo '#define GIT_COMMIT "anyfs-reader-staged"' > "$src/version.h"
-    if [[ -f "$src/version.h.keep" ]] && cmp -s "$src/version.h" "$src/version.h.keep"; then
-        mv -f "$src/version.h.keep" "$src/version.h"
+    # A shallow fetch by SHA has no tags. Upstream genver.sh then writes
+    # an empty GIT_COMMIT even though it exits successfully.
+    local rev
+    if [[ -e "$src/.git" ]]; then
+        rev="$(git -C "$src" rev-parse --short=12 HEAD)"
     else
-        rm -f "$src/version.h.keep"
+        # Use the same fallback as genver.sh for release archives.
+        rev="$(awk -F '"' '/^PACKAGE_VERSION=/ {print $2 "?"}' "$src/dkms.conf")"
     fi
+    printf '#define GIT_COMMIT "%s"\n' "${rev:-unknown}" | write_if_changed "$src/version.h"
 
     # 2. Drop in our hand-authored Kconfig (no upstream Kconfig ships).
     copy_if_changed "$REPO_DIR/scripts/oot_fs/apfs.Kconfig" "$src/Kconfig"

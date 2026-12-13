@@ -210,6 +210,7 @@ cfg -d NTFS3_LZX_XPRESS
 cfg -d NTFS3_FS_POSIX_ACL
 cfg -e NTFSPLUS_FS
 cfg -e NTFSPLUS_FS_POSIX_ACL
+cfg -e NTFSPLUS_FS_WOF_COMPRESSION
 
 # APFS (OOT, staged from github.com/linux-apfs/linux-apfs-rw).
 cfg -e APFS_FS
