@@ -28,10 +28,12 @@ nm "$tmp/f.o" | grep -q __assert_fail || fail "assert() compiled out at -O2"
 readelf -S "$tmp/g.o" | grep -q debug_info || fail "explicit -g ignored"
 "$cc" -O0 -c "$tmp/f.c" -o "$tmp/u.o"
 if nm "$tmp/u.o" | grep -q __ubsan; then fail "UBSan at -O0"; fi
-"$cc" -O2 -DNDEBUG -dM -E -x c /dev/null | grep -q '#define NDEBUG' || fail "explicit -DNDEBUG ignored"
+# Drain verbose compiler output. With pipefail, grep -q can close the pipe
+# after matching and turn a successful probe into a Zig write error.
+"$cc" -O2 -DNDEBUG -dM -E -x c /dev/null | grep '#define NDEBUG' >/dev/null || fail "explicit -DNDEBUG ignored"
 
 # gcc-isms: -Wp,-v (include-dir listing) and -pie together with -shared.
-"$cc" -E -Wp,-v -xc /dev/null 2>&1 >/dev/null | grep -q '^ /' || fail "-Wp,-v lists no include dirs"
+"$cc" -E -Wp,-v -xc /dev/null 2>&1 >/dev/null | grep '^ /' >/dev/null || fail "-Wp,-v lists no include dirs"
 printf 'int lib(void){return 1;}\n' > "$tmp/lib.c"
 "$cc" -fPIC -pie -shared "$tmp/lib.c" -o "$tmp/lib.so" || fail "-pie -shared rejected"
 readelf -h "$tmp/lib.so" | grep -q 'DYN' || fail "-pie -shared did not produce a shared object"
