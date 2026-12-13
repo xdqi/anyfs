@@ -9,6 +9,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <windows.h>
+#include <wchar.h>
 #endif
 
 volatile sig_atomic_t anyfs_server_running = 1;
@@ -31,15 +32,22 @@ static LPTOP_LEVEL_EXCEPTION_FILTER prev_filter;
 static void print_frame(const char* what, DWORD64 addr)
 {
 	HMODULE mod = NULL;
-	char path[MAX_PATH] = "?";
+	WCHAR path[MAX_PATH];
+	char name[3 * MAX_PATH] = "?";
 
-	if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+	/* Keep the crash reporter independent of heap allocation. */
+	if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
 				   GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-			       (LPCSTR)(uintptr_t)addr, &mod) &&
-	    mod)
-		GetModuleFileNameA(mod, path, sizeof(path));
-	const char* name = strrchr(path, '\\');
-	fprintf(stderr, "  %s %s+0x%llx\n", what, name ? name + 1 : path,
+			       (LPCWSTR)(uintptr_t)addr, &mod) &&
+	    mod) {
+		DWORD n = GetModuleFileNameW(mod, path, MAX_PATH);
+		if (n && n < MAX_PATH) {
+			const WCHAR* sep = wcsrchr(path, L'\\');
+			WideCharToMultiByte(CP_UTF8, 0, sep ? sep + 1 : path,
+					    -1, name, sizeof(name), NULL, NULL);
+		}
+	}
+	fprintf(stderr, "  %s %s+0x%llx\n", what, name,
 		(unsigned long long)(addr - (uintptr_t)mod));
 }
 
