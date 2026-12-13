@@ -156,15 +156,24 @@ static int resolve_genl_family(const char* name)
 
 /* ---- IPC public API ---- */
 
+/* ksmbd-tools 3.5.7 replaced the payload macro and the extra byte in
+ * ipc_msg_alloc() with a flexible array member. Keep 3.5.6 checkouts usable. */
+#ifdef KSMBD_IPC_MSG_PAYLOAD
+#define IPC_MSG_PADDING 1
+#else
+#define IPC_MSG_PADDING 0
+#define KSMBD_IPC_MSG_PAYLOAD(msg) ((void*)(msg)->payload)
+#endif
+
 struct ksmbd_ipc_msg* ipc_msg_alloc(size_t sz)
 {
 	struct ksmbd_ipc_msg* msg;
-	size_t msg_sz = sz + sizeof(struct ksmbd_ipc_msg) + 1;
+	const size_t overhead = sizeof(*msg) + IPC_MSG_PADDING;
 
-	if (msg_sz > KSMBD_IPC_MAX_MESSAGE_SIZE)
+	if (sz > KSMBD_IPC_MAX_MESSAGE_SIZE - overhead)
 		return NULL;
 
-	msg = g_try_malloc0(msg_sz);
+	msg = g_try_malloc0(overhead + sz);
 	if (msg)
 		msg->sz = sz;
 	return msg;

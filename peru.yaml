@@ -38,7 +38,7 @@ git module util-linux:
 
 git module ksmbd-tools:
   url: https://github.com/cifsd-team/ksmbd-tools.git
-  rev: a9737289cdbb8c16ca06d6d0ff4e097841123256  # branch master (release 3.5.6)
+  rev: 7eb6ad1b52831d8658a4f90d7bbeb17409d9c26d  # tag 3.5.7 (annotated tag dereferenced to commit)
 
 git module llvm-wasm:
   url: https://github.com/xdqi/llvm-wasm.git
