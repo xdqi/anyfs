@@ -78,12 +78,12 @@ jobs:
 
     steps:
       - name: Checkout anyfs-reader
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # .deb archive cached across runs; downloads are retried under a
       # timeout (scripts/ci/apt-install.sh).
       - name: Cache apt archives
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/apt-archives
           key: apt-mingw64-${{ hashFiles('.github/workflows/mingw64.yml') }}
@@ -104,7 +104,7 @@ jobs:
       # build_qemu.sh expect under /opt/msys2-cross/mingw64.
       - name: Cache msys2-cross toolchain
         id: cache-msys
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.MSYS_CROSS_PREFIX }}
           key: msys-cross-mingw64-v1-${{ hashFiles('.github/workflows/mingw64.yml') }}
@@ -165,7 +165,7 @@ jobs:
       # plain cross-gcc, exactly like the PR path).
       - name: Cache sccache objects
         if: ${{ github.event_name != 'pull_request' && env.FARM_SECRET_SET == 'true' }}
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/sccache
           key: sccache-mingw64-${{ hashFiles('peru.yaml', 'patches/**', 'scripts/**', 'src/**', 'include/**', 'meson.build', 'meson_options.txt', 'tests/**/*.c', 'ts/native/**', 'ts/packages/anyfs-native/src/**') }}
@@ -202,7 +202,7 @@ jobs:
       # platform. Invalidate the source snapshot when a patch changes.
       - name: Cache peru-synced deps
         id: cache-deps
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: deps
           key: deps-${{ hashFiles('peru.yaml', 'patches/linux/**') }}
@@ -211,7 +211,7 @@ jobs:
       # script hashes so it rebuilds when gen/build/patch logic changes.
       - name: Cache LKL per-target build (mingw64)
         id: cache-lkl
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: lkl-mingw64
           key: lkl-mingw64-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/lib/lkl-mingw-cc.sh', 'scripts/oot_fs.sh', 'patches/linux/mingw/**') }}
@@ -220,7 +220,7 @@ jobs:
 
       - name: Cache OOT FS sources (NTFS PLUS + APFS + OpenZFS)
         id: cache-oot
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/oot-fs
           key: oot-fs-${{ hashFiles('scripts/oot_fs.sh') }}
@@ -229,7 +229,7 @@ jobs:
 
       - name: Cache QEMU per-target build (mingw64)
         id: cache-qemu
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: deps/qemu/build-anyfs-mingw64
           key: qemu-mingw64-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'patches/qemu/**') }}
@@ -338,7 +338,7 @@ jobs:
           ls -la /tmp/anyfs-reader-*-win64.tar.gz
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-reader-win64
           path: /tmp/anyfs-reader-*-win64.tar.gz
@@ -351,11 +351,11 @@ jobs:
       # (build-win64.sh); drivelist.node comes from the pinned drivelist-anyfs
       # fork (fetch-drivelist.sh), same recipe. collect-native.sh adds their
       # DLL closure. electron.yml packages the desktop app from this artifact.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 11
           package_json_file: ts/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -384,7 +384,7 @@ jobs:
             "$RUNNER_TEMP/anyfs-native-win32-x64"
 
       - name: Upload Electron native addons
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-native-win32-x64
           path: ${{ runner.temp }}/anyfs-native-win32-x64/
@@ -396,7 +396,7 @@ jobs:
       # action keeps a copy in log-file. Uploaded with the daemon's warnings.
       - name: Upload sccache-dist coordinator log
         if: ${{ always() && steps.farm.outputs.log-file != '' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sccache-dist-coordinator-log-mingw64
           path: |
@@ -415,10 +415,10 @@ jobs:
 
     steps:
       - name: Checkout anyfs-reader
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Cache apt archives (mingw32)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/apt-archives
           key: apt-mingw32-${{ hashFiles('.github/workflows/mingw64.yml') }}
@@ -437,7 +437,7 @@ jobs:
       # whole prefix is cached together.
       - name: Cache msys2-cross toolchain (mingw32)
         id: cache-msys
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.MSYS_CROSS_PREFIX }}
           key: msys-cross-mingw32-v1-${{ hashFiles('.github/workflows/mingw64.yml', 'scripts/build_glib_mingw32.sh', 'scripts/lib/sysroot_sources.sh') }}
@@ -480,14 +480,14 @@ jobs:
 
       - name: Cache peru-synced deps
         id: cache-deps
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: deps
           key: deps-${{ hashFiles('peru.yaml', 'patches/linux/**') }}
 
       - name: Cache LKL per-target build (mingw32)
         id: cache-lkl
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: lkl-mingw32
           key: lkl-mingw32-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/mingw/**') }}
@@ -496,7 +496,7 @@ jobs:
 
       - name: Cache OOT FS sources (NTFS PLUS + APFS + OpenZFS)
         id: cache-oot
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/oot-fs
           key: oot-fs-${{ hashFiles('scripts/oot_fs.sh') }}
@@ -505,7 +505,7 @@ jobs:
 
       - name: Cache QEMU per-target build (mingw32)
         id: cache-qemu
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: deps/qemu/build-anyfs-mingw32
           key: qemu-mingw32-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'patches/qemu/**') }}
@@ -585,18 +585,18 @@ jobs:
           ls -la /tmp/anyfs-reader-*-win32.tar.gz
 
       - name: Upload Win32 CLI artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-reader-win32
           path: /tmp/anyfs-reader-*-win32.tar.gz
           if-no-files-found: error
           retention-days: 14
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 11
           package_json_file: ts/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -625,7 +625,7 @@ jobs:
             "$RUNNER_TEMP/anyfs-native-win32-ia32"
 
       - name: Upload Electron native addons (win32)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-native-win32-ia32
           path: ${{ runner.temp }}/anyfs-native-win32-ia32/
@@ -642,7 +642,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Prune superseded caches
         env:
           GH_TOKEN: ${{ github.token }}

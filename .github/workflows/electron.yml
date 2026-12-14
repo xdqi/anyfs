@@ -150,7 +150,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve.outputs.sha }}
       - name: Build smoke fixtures (image file; virtual block device)
@@ -159,13 +159,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-utils e2fsprogs dosfstools fdisk
           bash ts/examples/electron-demo/scripts/make-smoke-fixture.sh "$RUNNER_TEMP/fixture"
           bash ts/examples/electron-demo/scripts/make-device-fixture.sh "$RUNNER_TEMP/device-fixture"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: electron-smoke-fixture
           path: ${{ runner.temp }}/fixture/
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: electron-device-fixture
           path: ${{ runner.temp }}/device-fixture/
@@ -209,10 +209,10 @@ jobs:
     env:
       NAME: anyfs-electron-${{ needs.resolve.outputs.version }}-${{ matrix.os }}-${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve.outputs.sha }}
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 11
           package_json_file: ts/package.json
@@ -220,13 +220,13 @@ jobs:
       # (yauzl event loop drains → silent exit 0 on CI / hang locally,
       # out/ never written; runs 27338704662..27391081970). 24.15.0 is
       # verified good. Re-test before unpinning.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24.15.0
           cache: pnpm
           cache-dependency-path: ts/pnpm-lock.yaml
       - name: Cache electron binaries
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/electron
           key: electron-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('ts/pnpm-lock.yaml', 'ts/examples/electron-demo/scripts/electron-version.mjs') }}
@@ -245,14 +245,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends llvm-20
       - name: Download renderer (wasm run ${{ needs.resolve.outputs.wasm_run }})
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: anyfs-web-dist
           path: ${{ runner.temp }}/web
           run-id: ${{ needs.resolve.outputs.wasm_run }}
           github-token: ${{ github.token }}
       - name: Download native addon
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ matrix.native }}
           path: ${{ runner.temp }}/native
@@ -260,7 +260,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Download drivelist (macOS)
         if: matrix.platform == 'darwin'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: drivelist-darwin-${{ matrix.arch }}
           path: ${{ runner.temp }}/native
@@ -289,7 +289,7 @@ jobs:
             --out="$RUNNER_TEMP/out"
       # macOS: an unsigned intermediate; the smoke job signs it on a Mac and
       # uploads the release zip under ${{ env.NAME }}.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.platform == 'darwin' && format('unsigned-{0}', env.NAME) || env.NAME }}
           path: |
@@ -346,23 +346,23 @@ jobs:
     env:
       NAME: anyfs-electron-${{ needs.resolve.outputs.version }}-${{ matrix.os }}-${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve.outputs.sha }}
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 11
           package_json_file: ts/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
           cache-dependency-path: ts/pnpm-lock.yaml
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ matrix.platform == 'darwin' && format('unsigned-{0}', env.NAME) || env.NAME }}
           path: ${{ runner.temp }}/pkg
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: electron-smoke-fixture
           path: ${{ runner.temp }}/fixture
@@ -376,7 +376,7 @@ jobs:
           rm -rf "$RUNNER_TEMP/pkg/$NAME" "$RUNNER_TEMP/pkg/$NAME".unsigned.tar.gz*
       - name: Upload signed package (macOS)
         if: matrix.platform == 'darwin'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.NAME }}
           path: |
@@ -454,14 +454,14 @@ jobs:
       # of parts.vhdx. Never one of the runner's own disks. test-device.{sh,ps1}
       # take the device from the attach command's answer, verify it against
       # parts.img, and on detach check the backing file did not change.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: electron-device-fixture
           path: ${{ runner.temp }}/device-fixture
       # The CLI distribution of the same commit (linux.yml, mingw64.yml,
       # macos.yml), for tests/device/run-cli-device-tests.sh.
       - name: Download CLI tools (${{ matrix.cli }})
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ matrix.cli }}
           path: ${{ runner.temp }}/cli
@@ -597,7 +597,7 @@ jobs:
         run: bash scripts/ci/test-device.sh detach "$RUNNER_TEMP/dev-nbd"
       - name: Upload smoke report and screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: electron-smoke-${{ matrix.os }}-${{ matrix.arch }}
           path: |
@@ -618,7 +618,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: anyfs-electron-${{ needs.resolve.outputs.version }}-*
           path: dist

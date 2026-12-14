@@ -56,7 +56,7 @@ jobs:
     env:
       LINUX_DIR: ${{ github.workspace }}/deps/linux
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # As linux.yml, plus the arm64 cross gcc and libc headers (the kernel
       # and tools/lkl), LLVM 19 for elf2dylib (ld64.lld 20 orders __TEXT
@@ -65,7 +65,7 @@ jobs:
       # .deb archive cached across runs; downloads are retried under a
       # timeout (scripts/ci/apt-install.sh).
       - name: Cache apt archives
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/apt-archives
           key: apt-macos-build-${{ hashFiles('.github/workflows/macos.yml') }}
@@ -85,13 +85,13 @@ jobs:
       # the deps cache is shared with linux.yml, mingw64.yml and wasm.yml.
       - name: Restore peru-synced deps
         id: cache-deps
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: deps
           key: deps-${{ hashFiles('peru.yaml', 'patches/linux/**') }}
       - name: Restore OOT FS sources
         id: cache-oot
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/oot-fs
           key: oot-fs-${{ hashFiles('scripts/oot_fs.sh') }}
@@ -109,7 +109,7 @@ jobs:
         run: ./scripts/oot_fs.sh fetch --update
 
       - name: Cache zig
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/zig-0.17.1
           key: zig-0.17.1-x86_64-linux
@@ -117,7 +117,7 @@ jobs:
         run: ./scripts/fetch_zig.sh
 
       - name: Cache LKL build (${{ matrix.lkl }}, macOS flavor)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: lkl-${{ matrix.lkl }}
           key: macos-lkl-${{ matrix.lkl }}-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/lkl-linux-cc.sh', 'scripts/lib/zig-cc.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/posix/**', 'patches/linux/macho/**') }}
@@ -125,12 +125,12 @@ jobs:
             macos-lkl-${{ matrix.lkl }}-
       - name: Cache macOS sysroot (${{ matrix.arch }})
         id: cache-sysroot
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/anyfs-macos-sysroot/${{ matrix.arch }}
           key: macos-sysroot-${{ matrix.arch }}-${{ hashFiles('scripts/build_macos_sysroot.sh', 'scripts/lib/sysroot_sources.sh', 'scripts/lib/macos_sysroot.manifest', 'patches/sysroot/**', 'scripts/lib/zig-cc.sh', 'scripts/macho/zig-macos.sh', 'scripts/macho/macos_target.sh', 'scripts/macho/sdk-stubs/**', 'build.config.toml') }}
       - name: Cache QEMU build (macos-${{ matrix.arch }})
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: deps/qemu/build-anyfs-macos-${{ matrix.arch }}
           key: macos-qemu-${{ matrix.arch }}-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'scripts/lib/qemu_patches.sh', 'patches/qemu/*.patch', 'patches/qemu/series.native', 'scripts/build_macos_sysroot.sh', 'scripts/lib/sysroot_sources.sh', 'scripts/lib/macos_sysroot.manifest', 'patches/sysroot/**', 'scripts/lib/zig-cc.sh', 'scripts/macho/zig-macos.sh', 'scripts/macho/macos_target.sh', 'scripts/macho/sdk-stubs/**', 'build.config.toml') }}
@@ -158,11 +158,11 @@ jobs:
           ./scripts/build_anyfs.sh --targets=macos-${{ matrix.arch }} --components=core,server \
             --lkl-src=deps/linux --qemu-root=deps/qemu --ksmbd-root=deps/ksmbd-tools -j"$(nproc)"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 11
           package_json_file: ts/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -185,7 +185,7 @@ jobs:
           ./scripts/macho/package_macos_tests.sh --arch=${{ matrix.arch }} --out="$RUNNER_TEMP/macos-tests"
 
       - name: Upload Electron addon
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-native-darwin-${{ matrix.electron_arch }}
           path: |
@@ -194,14 +194,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Upload CLI tarball
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-reader-macos-${{ matrix.arch }}
           path: ${{ runner.temp }}/cli/anyfs-reader-*-macos-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
           retention-days: 14
       - name: Upload runtime test bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-macos-test-${{ matrix.arch }}
           path: ${{ runner.temp }}/macos-tests/anyfs-macos-test-${{ matrix.arch }}.tar.gz
@@ -222,13 +222,13 @@ jobs:
           - arch: x86_64
             runner: macos-15-intel
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: anyfs-macos-test-${{ matrix.arch }}
           path: ${{ runner.temp }}
       # node runs the addon test (no --app here; electron.yml runs the
       # packaged app on the same runners).
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       # A step limit below the job's leaves time to upload the logs.
@@ -246,7 +246,7 @@ jobs:
           tests/run-tests.sh
       - name: Upload test logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-macos-test-logs-${{ matrix.arch }}
           path: ${{ runner.temp }}/anyfs-macos-test-logs/
@@ -257,8 +257,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Build drivelist.node (arm64, x64)
@@ -274,13 +274,13 @@ jobs:
             file "$RUNNER_TEMP/out/$arch/drivelist.node"
             lipo -archs "$RUNNER_TEMP/out/$arch/drivelist.node" | grep -qx "${arch/x64/x86_64}"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: drivelist-darwin-arm64
           path: ${{ runner.temp }}/out/arm64/drivelist.node
           if-no-files-found: error
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: drivelist-darwin-x64
           path: ${{ runner.temp }}/out/x64/drivelist.node
@@ -297,7 +297,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Prune superseded caches
         env:
           GH_TOKEN: ${{ github.token }}

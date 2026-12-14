@@ -30,7 +30,7 @@ jobs:
 
     steps:
       - name: Checkout anyfs-reader
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # meson/ninja/pkg-config/python3: build_wasm_sysroot.sh hard
       # requirements. autoconf/automake/libtool/autopoint/gettext/bison/flex:
@@ -55,7 +55,7 @@ jobs:
       # Pinned to the emcc version the recipe was validated with (7.0.5,
       # 2026-12-14). Bump deliberately and re-validate manifest parity.
       - name: Set up emsdk
-        uses: mymindstorm/setup-emsdk@v14
+        uses: emscripten-core/setup-emsdk@v16
         with:
           version: 7.0.5
 

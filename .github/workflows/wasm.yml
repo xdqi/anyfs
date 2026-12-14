@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install build dependencies
         run: |
@@ -56,13 +56,13 @@ jobs:
       # oot_fs.sh stage is idempotent against a post-stage cached tree.
       - name: Cache peru-synced deps
         id: cache-deps
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: deps
           key: deps-${{ hashFiles('peru.yaml', 'patches/linux/**') }}
 
       - name: Cache LKL wasm build tree
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: lkl-wasm
           key: lkl-wasm-v2-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config_wasm.sh', 'scripts/build_lkl_wasm.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/posix/**', 'patches/linux/wasm/**') }}
@@ -71,7 +71,7 @@ jobs:
 
       - name: Cache OOT FS sources (NTFS PLUS + APFS + OpenZFS)
         id: cache-oot
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/oot-fs
           key: oot-fs-${{ hashFiles('scripts/oot_fs.sh') }}
@@ -79,7 +79,7 @@ jobs:
             oot-fs-
 
       - name: Cache QEMU wasm build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: deps/qemu/build-anyfs-wasm
           key: qemu-wasm-v2-${{ hashFiles('peru.yaml', 'scripts/build_qemu_wasm.sh', 'patches/qemu/**') }}
@@ -108,7 +108,7 @@ jobs:
       # "No rule to make target .../sysroot/include/sys/types.h".
       - name: Cache emsdk
         id: cache-emsdk
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/emsdk
           key: emsdk-7.0.5
@@ -151,7 +151,7 @@ jobs:
       # Persist sccache's local object cache across runs; per-sha keys with
       # a prefix restore mirror linux.yml's "Cache sccache objects".
       - name: Cache sccache objects
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/sccache
           key: sccache-wasm-${{ hashFiles('peru.yaml', 'patches/**', 'scripts/**', 'src/**', 'include/**', 'meson.build', 'meson_options.txt', 'tests/**/*.c', 'ts/native/**', 'ts/packages/anyfs-native/src/**') }}
@@ -216,7 +216,7 @@ jobs:
           node test/smoke.node.mjs parts
 
       - name: Upload wasm bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-wasm-bundle
           path: ts/packages/core/wasm/
@@ -227,12 +227,12 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 11
           package_json_file: ts/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -243,7 +243,7 @@ jobs:
         working-directory: ts
         run: pnpm install --frozen-lockfile --filter '!electron-demo' --filter '!@anyfs/native'
       - name: Download wasm bundle
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: anyfs-wasm-bundle
           path: ts/packages/core/wasm
@@ -260,7 +260,7 @@ jobs:
       - name: Pack web dist
         run: tar -czf anyfs-web-dist.tar.gz -C ts/examples/vite-demo/dist .
       - name: Upload web dist
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-web-dist
           path: anyfs-web-dist.tar.gz
@@ -274,22 +274,22 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: anyfs-web-dist
           path: dist
       - name: Unpack dist into build context
         run: tar -xzf dist/anyfs-web-dist.tar.gz -C dist && rm dist/anyfs-web-dist.tar.gz
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/anyfs-web
           tags: |
@@ -297,7 +297,7 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: dist
           file: ts/examples/vite-demo/Dockerfile
@@ -340,7 +340,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Prune superseded caches
         env:
           GH_TOKEN: ${{ github.token }}

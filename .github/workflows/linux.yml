@@ -71,7 +71,7 @@ jobs:
 
     steps:
       - name: Checkout anyfs-reader
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install build dependencies
         run: |
@@ -91,7 +91,7 @@ jobs:
       # platform. Invalidate the source snapshot when a patch changes.
       - name: Cache peru-synced deps
         id: cache-deps
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: deps
           key: deps-${{ hashFiles('peru.yaml', 'patches/linux/**') }}
@@ -100,7 +100,7 @@ jobs:
       # the script hashes so it rebuilds when gen/build/patch logic changes.
       - name: Cache LKL per-target build (linux-amd64)
         id: cache-lkl
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: lkl-linux-amd64
           # -zig-: trees from the host-gcc toolchain must not be restored.
@@ -110,7 +110,7 @@ jobs:
 
       - name: Cache OOT FS sources (NTFS PLUS + APFS + OpenZFS)
         id: cache-oot
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/oot-fs
           key: oot-fs-${{ hashFiles('scripts/oot_fs.sh') }}
@@ -119,7 +119,7 @@ jobs:
 
       - name: Cache QEMU per-target build (linux-amd64)
         id: cache-qemu
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: deps/qemu/build-anyfs-linux-amd64
           key: qemu-linux-amd64-zig-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'scripts/lib/zig-cc.sh', 'patches/qemu/series.native', 'scripts/build_linux_sysroot.sh', 'scripts/lib/sysroot_sources.sh', 'build.config.toml') }}
@@ -135,7 +135,7 @@ jobs:
       # zig builds every linux-amd64 artifact (glibc floor + baseline ISA).
       # A stable install path keeps cached build trees valid across runs.
       - name: Cache zig
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/zig-0.17.1
           key: zig-0.17.1-x86_64-linux
@@ -145,7 +145,7 @@ jobs:
 
       - name: Cache linux sysroot
         id: cache-sysroot
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/anyfs-linux-sysroot
           key: linux-sysroot-${{ hashFiles('scripts/build_linux_sysroot.sh', 'scripts/lib/sysroot_sources.sh', 'scripts/lib/linux_sysroot.manifest', 'scripts/lib/zig-cc.sh', 'patches/sysroot/**', 'build.config.toml') }}
@@ -179,7 +179,7 @@ jobs:
       # gcc, exactly like the PR path).
       - name: Cache sccache objects
         if: ${{ github.event_name != 'pull_request' && env.FARM_SECRET_SET == 'true' }}
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/sccache
           key: sccache-linux-amd64-${{ hashFiles('peru.yaml', 'patches/**', 'scripts/**', 'src/**', 'include/**', 'meson.build', 'meson_options.txt', 'tests/**/*.c', 'ts/native/**', 'ts/packages/anyfs-native/src/**') }}
@@ -284,7 +284,7 @@ jobs:
       # host_proxy data path that a pure compile job would miss.
       - name: Cache Debian 13 qcow2
         id: cache-debian
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/debian-13-genericcloud-amd64.qcow2
           key: debian-13-genericcloud-amd64-v1
@@ -329,7 +329,7 @@ jobs:
           echo "$out" | grep -qiE 'disk0/p15[[:space:]].*(vfat|fat)'
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-reader-linux-amd64
           path: /tmp/anyfs-reader-*-linux-amd64.tar.gz
@@ -342,11 +342,11 @@ jobs:
       # from the pinned drivelist-anyfs fork (fetch-drivelist.sh), same
       # toolchain. electron.yml packages the desktop app from this artifact;
       # it never rebuilds the kernel.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 11
           package_json_file: ts/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -371,7 +371,7 @@ jobs:
             "$RUNNER_TEMP/anyfs-native-linux-x64"
 
       - name: Upload Electron native addons
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: anyfs-native-linux-x64
           path: ${{ runner.temp }}/anyfs-native-linux-x64/
@@ -383,7 +383,7 @@ jobs:
       # action keeps a copy in log-file. Uploaded with the daemon's warnings.
       - name: Upload sccache-dist coordinator log
         if: ${{ always() && steps.farm.outputs.log-file != '' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sccache-dist-coordinator-log-linux-amd64
           path: |
@@ -401,7 +401,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Prune superseded caches
         env:
           GH_TOKEN: ${{ github.token }}
