@@ -179,8 +179,12 @@ exe_wrapper = 'wine'
 [built-in options]
 c_args = ['-I$sys/include', '-I$msys/mingw32/include']
 cpp_args = ['-I$sys/include', '-I$msys/mingw32/include']
-c_link_args = ['-L$sys/lib', '-L$msys/mingw32/lib', '-Wl,--undefined=_winwrap_static_redirects', '-lwinwrap', '-ladvapi32', '-static-libgcc', '-Wl,--subsystem,console:5.01', '-Wl,--major-os-version,5', '-Wl,--minor-os-version,1']
-cpp_link_args = ['-L$sys/lib', '-L$msys/mingw32/lib', '-Wl,--undefined=_winwrap_static_redirects', '-lwinwrap', '-ladvapi32', '-static-libgcc', '-Wl,--subsystem,console:5.01', '-Wl,--major-os-version,5', '-Wl,--minor-os-version,1']
+# Note: Meson puts c_link_args ahead of link_with static libs (libanyfs_core.a,
+# libcurl.a) and -lkernel32 after them; anchoring plain_names.o via
+# _AcquireSRWLockExclusive@4 ensures plain stdcall refs resolve to libwinwrap.a
+# instead of pulling libkernel32.a's conflicting __imp__ slots.
+c_link_args = ['-L$sys/lib', '-L$msys/mingw32/lib', '-Wl,--undefined=_winwrap_static_redirects', '-Wl,--undefined=_AcquireSRWLockExclusive@4', '-lwinwrap', '-ladvapi32', '-static-libgcc', '-Wl,--subsystem,console:5.01', '-Wl,--major-os-version,5', '-Wl,--minor-os-version,1']
+cpp_link_args = ['-L$sys/lib', '-L$msys/mingw32/lib', '-Wl,--undefined=_winwrap_static_redirects', '-Wl,--undefined=_AcquireSRWLockExclusive@4', '-lwinwrap', '-ladvapi32', '-static-libgcc', '-Wl,--subsystem,console:5.01', '-Wl,--major-os-version,5', '-Wl,--minor-os-version,1']
 
 [properties]
 sys_root = '$msys/mingw32'
@@ -524,7 +528,8 @@ build_one() {
         echo "  $builddir was configured without $cross_file — recreating"
         rm -rf "$builddir"
     fi
-    if [[ ! -d "$builddir/meson-info" ]]; then
+    if [[ ! -f "$builddir/build.ninja" ]]; then
+        rm -rf "$builddir"
         ( cd "$SRC_DIR" && meson setup "$builddir" \
               "${setup_extra[@]}" "${meson_opts[@]}" )
     else

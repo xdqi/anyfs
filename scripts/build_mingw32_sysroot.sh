@@ -5,13 +5,14 @@
 # Output layout ($ANYFS_PATHS_MINGW32_SYSROOT, default .toolchain/mingw32-sysroot):
 #   bin/libwinpthread-1.dll       (mingw-w64 v14.0.0 winpthreads, _WIN32_WINNT=0x0501)
 #   bin/libglib-2.0-0.dll         (GLib 2.90.2 XP-patched + libwinwrap.a)
+#   bin/libgmodule-2.0-0.dll      (GLib 2.90.2 XP-patched + libwinwrap.a)
 #   bin/libgthread-2.0-0.dll      (GLib 2.90.2 XP-patched + libwinwrap.a)
 #   lib/libwinwrap.a              (Alex313031/winwrap v0.5.5 static redirects)
 #   lib/libwinpthread.{a,dll.a} + libpthread.{a,dll.a}
 #   lib/libzstd.a                 (zstd 1.6.0 static single-threaded)
 #   lib/libssl.a, libcrypto.a     (OpenSSL 4.1.1 static, _WIN32_WINNT=0x0501)
 #   lib/libcurl.a                 (curl 8.24.0 static minimal, OpenSSL + zlib)
-#   lib/libglib-2.0.dll.a, libgthread-2.0.dll.a
+#   lib/libglib-2.0.dll.a, libgmodule-2.0.dll.a, libgthread-2.0.dll.a
 #   lib/pkgconfig/*.pc + include/
 #
 # Base XP-clean libraries (zlib, bzip2, pcre2, gettext-runtime, libiconv,
@@ -254,9 +255,9 @@ with open(path, "w", encoding="utf-8") as f:
 PY
 }
 
-# 6. GLib 2.90.2 (shared libglib-2.0-0.dll + libgthread-2.0-0.dll, XP-patched)
+# 6. GLib 2.90.2 (shared libglib-2.0-0.dll + libgmodule-2.0-0.dll + libgthread-2.0-0.dll, XP-patched)
 build_glib() {
-    echo "=== GLib $GLIB_V (WinXP patched, glib + gthread only) ==="
+    echo "=== GLib $GLIB_V (WinXP patched, glib + gthread + gmodule) ==="
     fetch "$GLIB_URL" "$GLIB_SHA" "$SRC_DIR/glib-$GLIB_V.tar.xz"
     unpack "$SRC_DIR/glib-$GLIB_V.tar.xz" "glib-$GLIB_V"
     cd "$WORK/glib-$GLIB_V"
@@ -363,7 +364,7 @@ echo "=== Windows XP SP3 ABI check ($SYSROOT/bin) ==="
 if [[ -z "$ONLY" ]]; then
     echo
     echo "=== pkg-config probe ==="
-    "$PKG_CONFIG_WRAPPER" --modversion glib-2.0 gthread-2.0 libcurl libzstd zlib
+    "$PKG_CONFIG_WRAPPER" --modversion glib-2.0 gmodule-no-export-2.0 gthread-2.0 libcurl libzstd zlib
 
     echo
     echo "=== static archive XP ABI link smoke test ==="

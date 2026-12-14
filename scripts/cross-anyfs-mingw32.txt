@@ -13,7 +13,7 @@ exe_wrapper = 'wine'
 
 [built-in options]
 c_args = ['-I/opt/msys2-cross/mingw32/include']
-c_link_args = ['-L/opt/msys2-cross/mingw32/lib', '-Wl,--undefined=_winwrap_static_redirects', '-lwinwrap', '-ladvapi32', '-static-libgcc', '-Wl,--subsystem,console:5.01', '-Wl,--major-os-version,5', '-Wl,--minor-os-version,1']
+c_link_args = ['-L/opt/msys2-cross/mingw32/lib', '-Wl,--undefined=_winwrap_static_redirects', '-Wl,--undefined=_AcquireSRWLockExclusive@4', '-lwinwrap', '-ladvapi32', '-static-libgcc', '-Wl,--subsystem,console:5.01', '-Wl,--major-os-version,5', '-Wl,--minor-os-version,1']
 
 [properties]
 sys_root = '/opt/msys2-cross/mingw32'

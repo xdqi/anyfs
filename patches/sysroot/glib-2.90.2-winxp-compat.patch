@@ -216,17 +216,74 @@
            dbgp = copy_chars (dbgp, &dbgs, itoa_buffer);
            break;
          default:
+--- a/gmodule/gmodule-win32.c
++++ b/gmodule/gmodule-win32.c
+@@ -64,6 +64,35 @@
+ }
+ 
+ /* --- functions --- */
++/* anyfs-reader: SetThreadErrorMode was introduced in Windows 7. Resolve it
++ * dynamically so Windows XP SP3 falls back to process-wide SetErrorMode. */
++static BOOL
++gmodule_set_thread_error_mode (DWORD   new_mode,
++                               LPDWORD old_mode)
++{
++  typedef BOOL (WINAPI *SetThreadErrorModeFunc) (DWORD, LPDWORD);
++  static gsize init = 0;
++  static SetThreadErrorModeFunc fn = NULL;
++
++  if (g_once_init_enter (&init))
++    {
++      HMODULE k32 = GetModuleHandleW (L"kernel32.dll");
++      if (k32 != NULL)
++        fn = (SetThreadErrorModeFunc) (gpointer) GetProcAddress (k32, "SetThreadErrorMode");
++      g_once_init_leave (&init, 1);
++    }
++
++  if (fn != NULL)
++    return fn (new_mode, old_mode);
++
++  {
++    UINT prev = SetErrorMode ((UINT) new_mode);
++    if (old_mode != NULL)
++      *old_mode = prev;
++  }
++  return TRUE;
++}
++
+ static gpointer
+ _g_module_open (const gchar *file_name,
+ 		gboolean     bind_lazy,
+@@ -77,7 +106,7 @@
+   wfilename = g_utf8_to_utf16 (file_name, -1, NULL, NULL, NULL);
+ 
+   /* suppress error dialog */
+-  success = SetThreadErrorMode (SEM_NOOPENFILEERRORBOX | SEM_FAILCRITICALERRORS, &old_mode);
++  success = gmodule_set_thread_error_mode (SEM_NOOPENFILEERRORBOX | SEM_FAILCRITICALERRORS, &old_mode);
+   if (!success)
+     set_error (error, "");
+ 
+@@ -90,7 +119,7 @@
+ #endif
+ 
+   if (success)
+-    SetThreadErrorMode (old_mode, NULL);
++    gmodule_set_thread_error_mode (old_mode, NULL);
+   g_free (wfilename);
+       
+   if (!handle)
 --- a/meson.build
 +++ b/meson.build
-@@ -2815,12 +2815,19 @@
+@@ -2815,12 +2815,20 @@
  subdir('build-aux')
  subdir('tools')
  subdir('glib')
-+# anyfs-reader: mingw32 XP overlay only ships libglib-2.0 and libgthread-2.0
-+# (the only GLib libraries QEMU and anyfs use on Windows), avoiding Vista+
++# anyfs-reader: mingw32 XP overlay ships libglib-2.0, libgthread-2.0, and
++# libgmodule-2.0 (required by QEMU's meson.build), avoiding Vista+
 +# networking/COM imports in gio/gobject.
 +if meson.get_external_property('anyfs_glib_only', false)
 +  subdir('gthread')
++  subdir('gmodule')
 +else
  subdir('gobject')
  subdir('gthread')
