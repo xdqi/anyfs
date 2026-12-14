@@ -1,15 +1,18 @@
 name: mingw64
 
-# Cross-compiles the Windows x86_64 distribution tarball
-# (anyfs-ksmbd.exe + anyfs-nfsd.exe + anyfs-lspart.exe + liblkl.dll +
-# libanyfs-qemublk.dll + the msys2-cross runtime DLL closure) and uploads
-# it as an artifact.
+# Cross-compiles the Windows x86_64 (mingw64) and i686 (mingw32) distribution
+# tarballs (anyfs-ksmbd.exe + anyfs-nfsd.exe + anyfs-lspart.exe + liblkl.dll +
+# libanyfs-qemublk.dll + the msys2-cross runtime DLL closure) and Electron
+# native addons (anyfs_native.node + drivelist.node for electron-legacy), and
+# uploads them as artifacts.
 #
 # Toolchain comes from msys.kosaka.moe/repo (the msys-cross pacman repo
 # mirrored from ~/msys2-cross). bootstrap.tar.xz unpacks a self-contained
-# pacman-static under /opt/msys2-cross; we then install the mingw64 GCC +
+# pacman-static under /opt/msys2-cross; we then install the mingw{64,32} GCC +
 # binutils + pkg-config packages, plus the upstream MSYS2 sysroot libraries
-# (glib2, zlib, zstd, bzip2) that LKL/QEMU/anyfs link against.
+# (zlib, zstd, bzip2, curl, and glib2 on mingw64; upstream MSYS2 dropped
+# mingw-w64-i686-glib2 so build-mingw32 cross-builds GLib via
+# scripts/build_glib_mingw32.sh) that LKL/QEMU/anyfs link against.
 #
 # anyfs-winfsp.exe is intentionally skipped: WinFSP headers aren't available
 # in CI, and the server tarball doesn't need the FUSE frontend.
@@ -229,7 +232,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: deps/qemu/build-anyfs-mingw64
-          key: qemu-mingw64-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh') }}
+          key: qemu-mingw64-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'patches/qemu/**') }}
           restore-keys: |
             qemu-mingw64-
 
@@ -372,12 +375,12 @@ jobs:
           ln -sf "$(command -v ld.lld)" "$LLD_FAKEBIN/ld.lld"
           bash ts/examples/electron-demo/scripts/fetch-drivelist.sh
           (cd ts && pnpm install --frozen-lockfile --filter @anyfs/native --ignore-scripts)
-          ELECTRON_VERSION="$(node ts/examples/electron-demo/scripts/electron-version.mjs)"
-          export ELECTRON_VERSION
+          ELECTRON_VERSION="$(node ts/examples/electron-demo/scripts/electron-version.mjs --platform=win32)"
+          DIST_URL="$(node ts/examples/electron-demo/scripts/electron-version.mjs --platform=win32 --dist-url)"
+          export ELECTRON_VERSION DIST_URL
           bash ts/packages/anyfs-native/scripts/build-win64.sh
-          HEADER_CACHE="$RUNNER_TEMP/electron-headers-drivelist" \
-            bash ../drivelist-anyfs/scripts/build-win64-mingw.sh
-          bash ts/examples/electron-demo/scripts/collect-native.sh win32 \
+          bash ts/examples/electron-demo/scripts/build-drivelist-win.sh --arch=x64
+          bash ts/examples/electron-demo/scripts/collect-native.sh win32 --arch=x64 \
             "$RUNNER_TEMP/anyfs-native-win32-x64"
 
       - name: Upload Electron native addons
@@ -401,9 +404,237 @@ jobs:
             ${{ runner.temp }}/sccache-daemon.log
           retention-days: 14
 
+  build-mingw32:
+    name: mingw32
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+
+    env:
+      MSYS_CROSS_REPO: https://msys.kosaka.moe/repo
+      MSYS_CROSS_PREFIX: /opt/msys2-cross
+
+    steps:
+      - name: Checkout anyfs-reader
+        uses: actions/checkout@v4
+
+      - name: Cache apt archives (mingw32)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apt-archives
+          key: apt-mingw32-${{ hashFiles('.github/workflows/mingw64.yml') }}
+          restore-keys: |
+            apt-mingw32-
+      - name: Install host build dependencies
+        run: |
+          scripts/ci/apt-install.sh \
+            build-essential meson ninja-build pkg-config python3 pipx \
+            flex bison bc rsync libelf-dev libssl-dev \
+            fakeroot xz-utils ca-certificates curl
+
+      # Upstream MSYS2 dropped mingw-w64-i686-glib2 while keeping the rest of
+      # [mingw32]. Install the mingw32 cross toolchain + core sysroot libs via
+      # msys-pacman, then cross-build GLib into /opt/msys2-cross/mingw32 so the
+      # whole prefix is cached together.
+      - name: Cache msys2-cross toolchain (mingw32)
+        id: cache-msys
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.MSYS_CROSS_PREFIX }}
+          key: msys-cross-mingw32-v1-${{ hashFiles('.github/workflows/mingw64.yml', 'scripts/build_glib_mingw32.sh', 'scripts/lib/sysroot_sources.sh') }}
+
+      - name: Install msys2-cross toolchain and build GLib (mingw32)
+        if: steps.cache-msys.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 3 -o /tmp/bootstrap.tar.xz \
+            "${MSYS_CROSS_REPO}/bootstrap.tar.xz"
+          sudo mkdir -p /opt
+          sudo tar -xJf /tmp/bootstrap.tar.xz -C /opt
+          sudo chown -R "$(id -u):$(id -g)" "${MSYS_CROSS_PREFIX}"
+          test -x "${MSYS_CROSS_PREFIX}/bin/msys-pacman"
+
+          "${MSYS_CROSS_PREFIX}/bin/msys-pacman" -Sy --noconfirm
+          "${MSYS_CROSS_PREFIX}/bin/msys-pacman" -S --noconfirm \
+            msys-cross-mingw32-binutils \
+            msys-cross-mingw32-gcc \
+            msys-cross-mingw32-pkgconf
+
+          "${MSYS_CROSS_PREFIX}/bin/msys-pacman" -S --noconfirm \
+            mingw-w64-i686-zlib \
+            mingw-w64-i686-zstd \
+            mingw-w64-i686-bzip2 \
+            mingw-w64-i686-curl \
+            mingw-w64-i686-libffi \
+            mingw-w64-i686-pcre2 \
+            mingw-w64-i686-gettext-runtime
+
+          ./scripts/build_glib_mingw32.sh --prefix="${MSYS_CROSS_PREFIX}" -j"$(nproc)"
+
+      - name: Put msys2-cross on PATH
+        run: |
+          echo "${MSYS_CROSS_PREFIX}/bin" >> "$GITHUB_PATH"
+          echo "=== sanity ==="
+          "${MSYS_CROSS_PREFIX}/bin/i686-w64-mingw32-gcc" --version | head -1
+          "${MSYS_CROSS_PREFIX}/bin/i686-w64-mingw32-ld" --version | head -1
+          "${MSYS_CROSS_PREFIX}/bin/i686-w64-mingw32-pkg-config" \
+            --modversion glib-2.0
+
+      - name: Cache peru-synced deps
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ hashFiles('peru.yaml', 'patches/linux/**') }}
+
+      - name: Cache LKL per-target build (mingw32)
+        id: cache-lkl
+        uses: actions/cache@v4
+        with:
+          path: lkl-mingw32
+          key: lkl-mingw32-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/mingw/**') }}
+          restore-keys: |
+            lkl-mingw32-
+
+      - name: Cache OOT FS sources (NTFS PLUS + APFS + OpenZFS)
+        id: cache-oot
+        uses: actions/cache@v4
+        with:
+          path: ~/oot-fs
+          key: oot-fs-${{ hashFiles('scripts/oot_fs.sh') }}
+          restore-keys: |
+            oot-fs-
+
+      - name: Cache QEMU per-target build (mingw32)
+        id: cache-qemu
+        uses: actions/cache@v4
+        with:
+          path: deps/qemu/build-anyfs-mingw32
+          key: qemu-mingw32-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'patches/qemu/**') }}
+          restore-keys: |
+            qemu-mingw32-
+
+      - name: Install peru
+        run: |
+          pipx install peru
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Sync pinned dependencies
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: peru sync
+
+      - name: Stage blkid.h from deps/util-linux
+        run: |
+          ver=$(grep -E '^#define LIBBLKID_VERSION' \
+            patches/libblkid/shim/config.h | awk -F'"' '{print $2}')
+          date=$(grep -E '^#define LIBBLKID_DATE' \
+            patches/libblkid/shim/config.h | awk -F'"' '{print $2}')
+          test -n "$ver" && test -n "$date" \
+            || { echo "::error::LIBBLKID_VERSION/DATE missing in shim/config.h"; exit 1; }
+          sed -e "s/@LIBBLKID_VERSION@/$ver/g" -e "s/@LIBBLKID_DATE@/$date/g" \
+            deps/util-linux/libblkid/src/blkid.h.in \
+            > deps/util-linux/libblkid/src/blkid.h
+
+      - name: Fetch OOT FS sources
+        if: steps.cache-oot.outputs.cache-hit != 'true'
+        run: |
+          ./scripts/oot_fs.sh fetch --update
+          ls -la "$HOME/oot-fs" || true
+
+      - name: Generate LKL kernel config (mingw32)
+        run: |
+          ./scripts/gen_lkl_config.sh \
+            --linux=deps/linux \
+            --out="$GITHUB_WORKSPACE" \
+            --targets=mingw32
+
+      - name: Build LKL kernel (mingw32)
+        run: |
+          ./scripts/build_lkl.sh \
+            --linux=deps/linux \
+            --out="$GITHUB_WORKSPACE" \
+            --targets=mingw32 \
+            -j"$(nproc)"
+          test -f "$GITHUB_WORKSPACE/lkl-mingw32/tools/lkl/lib/liblkl.dll" \
+            || { echo "::error::liblkl.dll (mingw32) missing"; exit 1; }
+
+      - name: Build QEMU block layer (mingw32)
+        run: |
+          ./scripts/build_qemu.sh \
+            --qemu-src=deps/qemu \
+            --targets=mingw32 \
+            -j"$(nproc)"
+
+      - name: Build libblkid (mingw32)
+        run: |
+          UL_SRC=deps/util-linux ./scripts/build_libblkid_mingw.sh mingw32
+          test -f "$GITHUB_WORKSPACE/build-blkid-mingw32/lib/libblkid.a" \
+            || { echo "::error::libblkid.a (mingw32) missing"; exit 1; }
+
+      - name: Build anyfs-reader (core + server; mingw32)
+        run: |
+          ./scripts/build_anyfs.sh \
+            --targets=mingw32 \
+            --components=core,server \
+            --lkl-src=deps/linux \
+            --qemu-root=deps/qemu \
+            --ksmbd-root=deps/ksmbd-tools \
+            -j"$(nproc)"
+
+      - name: Package Win32 distribution tarball
+        run: |
+          ./scripts/package_mingw64.sh --target=mingw32
+          ls -la /tmp/anyfs-reader-*-win32.tar.gz
+
+      - name: Upload Win32 CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: anyfs-reader-win32
+          path: /tmp/anyfs-reader-*-win32.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+          package_json_file: ts/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ts/pnpm-lock.yaml
+
+      - name: Build Electron native addons (anyfs, drivelist; win32)
+        env:
+          LINUX_SRC: ${{ github.workspace }}/deps/linux
+          QEMU_SRC: ${{ github.workspace }}/deps/qemu
+          QEMU_BLD_MINGW32: ${{ github.workspace }}/deps/qemu/build-anyfs-mingw32
+          LKL_MINGW32: ${{ github.workspace }}/lkl-mingw32
+          HEADER_CACHE: ${{ runner.temp }}/electron-headers-ia32
+          LLD_FAKEBIN: ${{ runner.temp }}/lld-bin
+        run: |
+          sudo apt-get install -y --no-install-recommends lld
+          mkdir -p "$LLD_FAKEBIN"
+          ln -sf "$(command -v ld.lld)" "$LLD_FAKEBIN/ld.lld"
+          bash ts/examples/electron-demo/scripts/fetch-drivelist.sh
+          (cd ts && pnpm install --frozen-lockfile --filter @anyfs/native --ignore-scripts)
+          ELECTRON_VERSION="$(node ts/examples/electron-demo/scripts/electron-version.mjs --platform=win32)"
+          DIST_URL="$(node ts/examples/electron-demo/scripts/electron-version.mjs --platform=win32 --dist-url)"
+          export ELECTRON_VERSION DIST_URL
+          bash ts/packages/anyfs-native/scripts/build-win32.sh
+          bash ts/examples/electron-demo/scripts/build-drivelist-win.sh --arch=ia32
+          bash ts/examples/electron-demo/scripts/collect-native.sh win32 --arch=ia32 \
+            "$RUNNER_TEMP/anyfs-native-win32-ia32"
+
+      - name: Upload Electron native addons (win32)
+        uses: actions/upload-artifact@v4
+        with:
+          name: anyfs-native-win32-ia32
+          path: ${{ runner.temp }}/anyfs-native-win32-ia32/
+          if-no-files-found: error
+          retention-days: 14
+
   # Keep the newest cache per prefix (sccache: two); see scripts/ci/prune-caches.sh.
   prune-caches:
-    needs: build
+    needs: [build, build-mingw32]
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -418,3 +649,4 @@ jobs:
         run: |
           scripts/ci/prune-caches.sh 2 sccache-mingw64-
           scripts/ci/prune-caches.sh 1 apt-mingw64- lkl-mingw64- qemu-mingw64- msys-cross-mingw64-
+          scripts/ci/prune-caches.sh 1 apt-mingw32- lkl-mingw32- qemu-mingw32- msys-cross-mingw32-

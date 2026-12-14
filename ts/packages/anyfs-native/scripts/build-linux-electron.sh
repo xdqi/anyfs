@@ -31,7 +31,7 @@ if [[ -z "${ELECTRON_TARGET:-}" ]]; then
     if [[ -f "$demo_pkg" ]]; then
         ELECTRON_TARGET="$(node -p "require('$demo_pkg').version")"
     else
-        ELECTRON_TARGET="42.3.0"
+        ELECTRON_TARGET="45.7.0"
     fi
 fi
 echo ">>> Building anyfs_native.node against Electron v${ELECTRON_TARGET} headers"

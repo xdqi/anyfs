@@ -5,8 +5,8 @@
 | Platform | Arch          | Toolchain                                                              |
 | -------- | ------------- | ---------------------------------------------------------------------- |
 | Linux    | amd64         | `zig cc` 0.17.1, target `x86_64-linux-gnu.2.11` (glibc ≥ 2.11, x86-64 baseline); LKL kernel half on the host `gcc` |
-| Windows  | i386 (Win32)  | `i686-w64-mingw32-` cross (MSYS2 headers/libs + binutils-2.46 patches) |
-| Windows  | x86_64 (Win64)| `x86_64-w64-mingw32-` cross (MSYS2 headers/libs + binutils-2.46 patches)|
+| Windows  | i386 (Win32)  | `i686-w64-mingw32-` cross (MSYS2 headers/libs + `build_glib_mingw32.sh` + binutils-2.47 patches) |
+| Windows  | x86_64 (Win64)| `x86_64-w64-mingw32-` cross (MSYS2 headers/libs + binutils-2.47 patches)|
 | macOS    | arm64, x86_64 | `zig cc` 0.17.1, `aarch64-macos.11.0` / `x86_64-macos.10.13`; LKL kernel = the ELF kernel converted to `liblkl-kernel.dylib` (see [macos.md](macos.md)) |
 
 The mingw targets need the patched binutils-2.46 (LKL weak-symbol fixes) installed
@@ -24,7 +24,7 @@ LKL kernel: it is freestanding and stays on the host gcc with
 sub-make to gcc and tools/lkl to zig. Third-party libraries come from a static
 sysroot (`scripts/build_linux_sysroot.sh`), and `scripts/check_linux_abi.sh`
 gates every shipped ELF. Code loaded into Electron (`anyfs_native.node`,
-`drivelist.node`) targets `x86_64-linux-gnu.2.25`, Electron 42's own floor, with
+`drivelist.node`) targets `x86_64-linux-gnu.2.25`, Electron 45's own floor, with
 libc++ linked statically.
 
 ## Binary naming
@@ -233,7 +233,7 @@ components with a warning rather than failing the whole build.
 # /tmp/anyfs-reader-<YYYYMMDD>-linux-amd64.tar.gz
 
 # Win32
-./scripts/package_win32.sh 0.1.0
+./scripts/package_mingw64.sh --target=mingw32 0.1.0
 # /tmp/anyfs-reader-0.1.0-win32.tar.gz
 
 # Win64
@@ -276,17 +276,17 @@ running `anyfs-winfsp.exe`.
 
 ## Desktop app (Electron)
 
-The desktop app (`ts/examples/electron-demo`) ships as one archive per platform,
+The desktop app (`ts/examples/electron-demo`) ships as one archive per platform/arch,
 built by `.github/workflows/electron.yml` from the artifacts that `linux.yml`
-(`anyfs-native-linux-x64`), `mingw64.yml` (`anyfs-native-win32-x64`), `macos.yml`
-(`anyfs-native-darwin-<arch>`, `drivelist-darwin-<arch>`) and `wasm.yml` (`anyfs-web-dist`)
-produced for the same commit. No kernel or wasm build runs in that workflow.
+(`anyfs-native-linux-x64`), `mingw64.yml` (`anyfs-native-win32-x64`, `anyfs-native-win32-ia32`),
+`macos.yml` (`anyfs-native-darwin-<arch>`, `drivelist-darwin-<arch>`) and `wasm.yml`
+(`anyfs-web-dist`) produced for the same commit. No kernel or wasm build runs in that workflow.
 
 | Archive | Contents |
 | ------- | -------- |
-| `anyfs-electron-<version>-linux-x64.tar.gz` | Electron 42 runtime, `resources/app/` (bundled main process), `resources/renderer/` (web UI + wasm fallback), `resources/native/`: `anyfs_native.node` (LKL, QEMU block layer, glib, libblkid, curl/OpenSSL, zstd/bzip2/zlib linked statically; glibc 2.25 floor) and `drivelist.node` |
-| `anyfs-electron-<version>-windows-x64.zip` | the same, with `resources/native/` holding `anyfs_native.node`, `drivelist.node`, `liblkl.dll`, `libanyfs-qemublk.dll` and the MSYS2 DLLs they import |
-| `anyfs-electron-<version>-macos-<arm64\|x64>.zip` | `anyfs-demo.app`, with `Contents/Resources/native/` holding `anyfs_native.node`, `liblkl-kernel.dylib` (see [macos.md](macos.md)) and `drivelist.node`; signed ad hoc |
+| `anyfs-electron-<version>-linux-x64.tar.gz` | Official Electron 45 runtime, `resources/app/` (bundled main process), `resources/renderer/` (web UI + wasm fallback), `resources/native/`: `anyfs_native.node` (LKL, QEMU block layer, glib, libblkid, curl/OpenSSL, zstd/bzip2/zlib linked statically; glibc 2.25 floor) and `drivelist.node` |
+| `anyfs-electron-<version>-windows-<x64\|ia32>.zip` | `Alex313031/electron-legacy` v44 runtime (selected by `scripts/electron-version.mjs --platform=win32`), `resources/app/`, `resources/renderer/`, and `resources/native/` holding `anyfs_native.node`, `drivelist.node`, `liblkl.dll`, `libanyfs-qemublk.dll` and the MSYS2 DLLs they import |
+| `anyfs-electron-<version>-macos-<arm64\|x64>.zip` | Official Electron 45 runtime in `anyfs-demo.app`, with `Contents/Resources/native/` holding `anyfs_native.node`, `liblkl-kernel.dylib` (see [macos.md](macos.md)) and `drivelist.node`; signed ad hoc |
 
 `<version>` is `sha-<short commit>` for builds of `main` and `X.Y.Z` for a `vX.Y.Z` tag.
 Each archive has a `.sha256` next to it; a release also carries `SHA256SUMS` for all of
@@ -296,12 +296,15 @@ macOS an ad hoc signature (needed to run at all on Apple silicon) and no notariz
 `drivelist.node` comes from [xdqi/drivelist-anyfs](https://github.com/xdqi/drivelist-anyfs)
 (a fork of balena's drivelist that adds partition details), pinned to one commit in
 `ts/examples/electron-demo/scripts/fetch-drivelist.sh`. Linux and Windows build it next to
-the anyfs addon; macOS builds it on a macOS runner, because it links Apple's Disk Arbitration
-framework.
+the anyfs addon (`scripts/build-drivelist-win.sh` cross-builds both `x64` and `ia32`
+against `electron-legacy` headers); macOS builds it on a macOS runner, because it links
+Apple's Disk Arbitration framework.
 
 Runtime floors are Electron's, not the C libraries': Linux x64 with glibc 2.25 and the
-desktop libraries Chromium needs (GTK 3, NSS, libgbm); Windows 10 x64; macOS 12. The CLI
-tarballs keep their lower floors (glibc 2.11; macOS 11.0 arm64 and 10.13 x86_64).
+desktop libraries Chromium needs (GTK 3, NSS, libgbm); Windows x64/ia32 on `electron-legacy`
+(older-Windows Electron shell; note that the bundled QEMU/addon DLLs still import a few
+Win8+ kernel/path APIs such as `WaitOnAddress` and `PathCchSkipRoot`); macOS 13 (Ventura).
+The CLI tarballs keep their lower floors (glibc 2.11; macOS 11.0 arm64 and 10.13 x86_64).
 
 Every package is checked before it is uploaded (`scripts/verify-package.sh`: both addons
 present, binary format and architecture, glibc gate on Linux, complete DLL closure on

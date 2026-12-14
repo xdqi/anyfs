@@ -52,8 +52,7 @@ export function sourceName(s: SessionSource): string {
  */
 export async function fileToSource(file: File): Promise<SessionSource> {
     const ef = (window as any).electronFile as
-        | { pathFor?: (f: File) => Promise<string> }
-        | undefined;
+        { pathFor?: (f: File) => Promise<string> } | undefined;
     if (ef?.pathFor && getAnyfsNative()) {
         try {
             const p = await ef.pathFor(file);
@@ -88,7 +87,7 @@ export function ptLabel(pt: string): string {
 /** Total length from `Content-Range: bytes 0-0/12345`; NaN if absent/unknown. */
 function totalFromContentRange(header: string | null): number {
     const m = (header ?? '').match(/\/\s*(\d+)\s*$/);
-    return m ? Number.parseInt(m[1], 10) : Number.NaN;
+    return m?.[1] ? Number.parseInt(m[1], 10) : Number.NaN;
 }
 
 /** Probe a URL ahead of mount. Tries HEAD for the size + range support, then

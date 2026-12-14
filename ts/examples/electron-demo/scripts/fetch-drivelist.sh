@@ -4,7 +4,7 @@
 # expects it, and build its JavaScript (js/index.js, the package entry).
 # The native drivelist.node is built separately per platform:
 #   Linux:   <dir>/scripts/build-linux-electron.sh   (zig, glibc 2.25)
-#   Windows: <dir>/scripts/build-win64-mingw.sh      (mingw cross build)
+#   Windows: build-drivelist-win.sh [--arch=x64|ia32] (mingw cross build)
 #   macOS:   node-gyp --runtime=electron on a Mac (Disk Arbitration)
 #
 # Usage: fetch-drivelist.sh [--checkout-only] [<dir>]   (default: <repo>/../drivelist-anyfs)

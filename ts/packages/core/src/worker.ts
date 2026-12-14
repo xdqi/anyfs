@@ -95,7 +95,7 @@ type AttachArgs = { blob: Blob };
 type AttachUrlArgs = { url: string; name: string };
 type MountArgs = BootArgs & AttachArgs;
 
-const ops: Record<string, (a: any) => unknown> = {
+const ops = {
     async boot(a: BootArgs) {
         if (M) return { alreadyBooted: true };
         // Install the host URL-proxy hint onto the worker's own globalThis
@@ -356,7 +356,7 @@ self.addEventListener('message', (e: MessageEvent) => {
     opChain = opChain.then(async () => {
         const t0 = performance.now();
         try {
-            const fn = ops[op];
+            const fn = (ops as Record<string, (a: any) => unknown>)[op];
             if (!fn) throw new Error(`unknown op: ${op}`);
             const result = await fn(args || {});
             const dt = (performance.now() - t0).toFixed(1);

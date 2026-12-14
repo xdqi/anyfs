@@ -47,8 +47,8 @@ darwin) os=macos ;;
 *) echo "package.sh: --platform must be linux, win32 or darwin" >&2; exit 2 ;;
 esac
 case "$arch" in
-x64|arm64) ;;
-*) echo "package.sh: --arch must be x64 or arm64" >&2; exit 2 ;;
+x64|arm64|ia32) ;;
+*) echo "package.sh: --arch must be x64, arm64 or ia32" >&2; exit 2 ;;
 esac
 if [[ $no_native -eq 0 && -z "$native_dir" ]]; then
     echo "package.sh: pass --native-dir=<dir>, or --no-native for a wasm-only package" >&2
@@ -66,10 +66,28 @@ out="$(mkdir -p "${out:-out}" && cd "${out:-out}" && pwd)"
 
 # electron-packager writes <out>/anyfs-demo-<platform>-<arch>/. Its tmpdir
 # holds a full Electron copy; keep it off a small /tmp tmpfs.
+# Windows packages ship Alex313031/electron-legacy (pinned in
+# electron-version.mjs) for Win7/8/10/11 + ia32 support; Linux and macOS use
+# the official Electron locked in ts/pnpm-lock.yaml.
 pkg_tmp="${XDG_CACHE_HOME:-$HOME/.cache}/electron-packager-tmp"
 mkdir -p "$pkg_tmp"
-TMPDIR="$pkg_tmp" npx electron-packager . anyfs-demo \
-    --platform="$platform" --arch="$arch" --out="$out" --overwrite --prune=false \
+electron_ver="$(node "$app_dir/scripts/electron-version.mjs" --platform="$platform")"
+electron_mirror="$(node "$app_dir/scripts/electron-version.mjs" --platform="$platform" --mirror)"
+electron_flavor="official"
+packager_env=(TMPDIR="$pkg_tmp")
+packager_args=()
+if [[ -n "$electron_mirror" ]]; then
+    electron_flavor="electron-legacy"
+    # Passing mirrorOptions (instead of only ELECTRON_MIRROR env) also tells
+    # @electron/packager 20+ this is a fork build so it keeps win32/ia32 on v44+.
+    packager_args+=(
+        --electron-version="$electron_ver"
+        --download.mirrorOptions.mirror="${ELECTRON_MIRROR:-$electron_mirror}"
+    )
+fi
+env "${packager_env[@]}" npx electron-packager . anyfs-demo \
+    --platform="$platform" --arch="$arch" --out="$out" --overwrite --prune=false --no-asar \
+    "${packager_args[@]}" \
     --extra-resource=staging/renderer \
     --ignore='^/(staging|out|src|esbuild\.main\.mjs|tsconfig\.json|README\.md|\.gitignore|scripts|node_modules)($|/)'
 
@@ -107,6 +125,8 @@ cat > "$resources/build-info.json" <<EOF
   "commit": "$commit",
   "platform": "$platform",
   "arch": "$arch",
+  "electronVersion": "$electron_ver",
+  "electronFlavor": "$electron_flavor",
   "native": $([[ $no_native -eq 0 ]] && echo true || echo false)
 }
 EOF

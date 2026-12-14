@@ -17,7 +17,7 @@
 
 MACOS_MIN_arm64=11.0
 MACOS_MIN_x86_64=10.13
-# Electron 42 requires macOS 12. The C++ N-API addon links Zig's static libc++,
+# Electron 45 requires macOS 13. The C++ N-API addon links Zig's static libc++,
 # which on Zig 0.17+ (LLVM 22) calls aligned_alloc (macOS 10.15+). Raising only
 # the addon floor to 11.0 on both arches stays below Electron's floor while the
 # pure-C CLI tarballs and liblkl-kernel.dylib keep 10.13 on x86_64.

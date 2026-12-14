@@ -27,10 +27,10 @@ Mac test scripts end to end.
 Deployment targets live in `scripts/macho/macos_target.sh`:
 
 - arm64: macOS 11.0.
-- x86_64: macOS 10.13. It was 10.12 for the kernel alone, but GLib 2.88 refuses to build for
+- x86_64: macOS 10.13. It was 10.12 for the kernel alone, but GLib 2.88+ refuses to build for
   anything older, and QEMU and anyfs need GLib.
-- The Electron app needs whatever its Electron requires (macOS 12 for Electron 42).
-- macFUSE 5.4's libfuse3 needs macOS 12.
+- The Electron app needs whatever its Electron requires (macOS 13 for Electron 45).
+- macFUSE 5.5's libfuse3 needs macOS 12.
 
 All disk-image formats of the Linux build are there, through QEMU's block layer: raw, qcow2,
 vmdk, vdi, vpc/vhd, vhdx, dmg (zlib and bzip2 chunks; lzfse is not available on any platform),
@@ -71,7 +71,7 @@ the addon.
 - **SDK stubs.** zig ships the macOS libc headers and `libSystem.tbd`, but no frameworks.
   `scripts/macho/sdk-stubs` has `.tbd` link stubs for the three frameworks the build needs,
   with real install names (see its README). Final links use `-dead_strip_dylibs`.
-- **GLib without gio** (`patches/sysroot/glib-2.88.4-darwin-skip-gio.patch`). gio needs
+- **GLib without gio** (`patches/sysroot/glib-2.90.2-darwin-skip-gio.patch`). gio needs
   resolver headers and libresolv, which zig lacks. QEMU (built without system emulators),
   ksmbd-tools and anyfs use only glib and gthread.
 - **No libuuid** in the macOS sysroot. Nothing links it, and its ELF alias doesn't build for
@@ -80,7 +80,7 @@ the addon.
   QEMU's `crc32c` would otherwise win the static link and break ext4 detection. The sysroot
   script checks this, and `build-macos.sh` checks the addon for it.
 - **QEMU patches for macOS** (`patches/qemu/series.native`):
-  - 0013 includes `<sys/mount.h>` when IOKit is absent;
+  - 0016 includes `<sys/mount.h>` when IOKit is absent;
   - 0014 guards `pthread_jit_write_protect_np()` for macOS < 11.
 
 ### The gate: `scripts/macho/check_macho.sh`

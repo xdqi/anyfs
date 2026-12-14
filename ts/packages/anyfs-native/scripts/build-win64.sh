@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Cross-build anyfs_native.node (win64) for Electron using the msys2-cross
-# mingw-w64 toolchain. binding.gyp can't easily cross-compile, so we drive
-# the build by hand.
+# Cross-build anyfs_native.node (win64 or win32/ia32) for Electron using the
+# msys2-cross mingw-w64 toolchain. binding.gyp can't easily cross-compile, so
+# we drive the build by hand.
 #
 # Statically links libanyfs_core.a, then dynamically links against two
 # pre-built DLLs that anyfs-ksmbd.exe already uses:
 #   - liblkl.dll                 (LKL kernel; 353 MB static .a overflows
-#                                 PE32+ 32-bit relocs)
+#                                 PE32+ 32-bit relocs on win64)
 #   - libanyfs-qemublk.dll       (QEMU block layer + format drivers)
 # Plus glib-2.0.dll.a from msys2-cross.
 #
@@ -18,62 +18,97 @@
 # host EXE (electron.exe / anyfs-demo.exe). See:
 # [[mingw-delayload-lld]] in memory for why this works.
 #
-# Output:
-#   build-win64/anyfs_native.node       (PE32+ x86_64)
+# Usage:
+#   build-win64.sh [--arch=x64|ia32]
 #
-# Distribution layout (matches anyfs-ksmbd.exe deliverable):
-#   <electron-app>/anyfs_native.node
-#   <electron-app>/liblkl.dll                (copy from lkl-mingw64/tools/lkl/lib/)
-#   <electron-app>/libanyfs-qemublk.dll      (copy from qemu/build-anyfs-mingw64/)
-#   <electron-app>/libglib-2.0-0.dll         (copy from msys2-cross/mingw64/bin/)
-#   <electron-app>/libwinpthread-1.dll       (copy from msys2-cross/mingw64/bin/)
-#   <electron-app>/libgcc_s_seh-1.dll, libstdc++-6.dll, libintl-8.dll, libiconv-2.dll
-#                                            (copy from msys2-cross/mingw64/bin/)
+# Output:
+#   x64:  build-win64/anyfs_native.node  (PE32+ x86_64)
+#   ia32: build-win32/anyfs_native.node  (PE32  i386)
 set -euo pipefail
+
+ARCH="${ARCH:-x64}"
+for arg in "$@"; do
+    case "$arg" in
+        --arch=*) ARCH="${arg#--arch=}" ;;
+        -h|--help) awk 'NR==1{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; exit 0 ;;
+        *) echo "build-win64: unknown argument: $arg" >&2; exit 2 ;;
+    esac
+done
 
 cd "$(dirname "$0")/.."
 SRC=$PWD
-
-ELECTRON_VERSION=${ELECTRON_VERSION:-42.2.0}
-HEADER_CACHE=${HEADER_CACHE:-/tmp/electron-build}
-CROSS_PREFIX=${CROSS_PREFIX:-/opt/msys2-cross/bin/x86_64-w64-mingw32-}
-MINGW_SYSROOT=${MINGW_SYSROOT:-/opt/msys2-cross/mingw64}
-
-# Repo-relative inputs (same anchors as binding.gyp uses)
 REPO_ROOT=${REPO_ROOT:-$SRC/../../..}
+
+ELECTRON_VER_SCRIPT="$REPO_ROOT/ts/examples/electron-demo/scripts/electron-version.mjs"
+if [[ -z "${ELECTRON_VERSION:-}" && -f "$ELECTRON_VER_SCRIPT" ]]; then
+    ELECTRON_VERSION="$(node "$ELECTRON_VER_SCRIPT" --platform=win32)"
+fi
+ELECTRON_VERSION=${ELECTRON_VERSION:-44.12.2}
+if [[ -z "${DIST_URL:-}" && -f "$ELECTRON_VER_SCRIPT" ]]; then
+    DIST_URL="$(node "$ELECTRON_VER_SCRIPT" --platform=win32 --dist-url)"
+fi
+DIST_URL=${DIST_URL:-https://thorium.rocks/electron-legacy/headers}
+
+MSYS_PREFIX=${MSYS_PREFIX:-${ANYFS_TOOLCHAINS_MSYS2_CROSS:-/opt/msys2-cross}}
+
 LINUX_SRC=${LINUX_SRC:-$HOME/linux}
 QEMU_SRC=${QEMU_SRC:-$HOME/qemu}
-QEMU_BLD_MINGW64=${QEMU_BLD_MINGW64:-$HOME/qemu/build-anyfs-mingw64}
 
-LKL_MINGW64=${LKL_MINGW64:-$REPO_ROOT/lkl-mingw64}
-ANYFS_CORE_MINGW64=${ANYFS_CORE_MINGW64:-$REPO_ROOT/build-anyfs-mingw64/libanyfs_core.a}
-LIBBLKID_MINGW64=${LIBBLKID_MINGW64:-$REPO_ROOT/build-blkid-mingw64/lib/libblkid.a}
+case "$ARCH" in
+    x64)
+        MINGW_TARGET=mingw64
+        CROSS_PREFIX=${CROSS_PREFIX:-$MSYS_PREFIX/bin/x86_64-w64-mingw32-}
+        MINGW_SYSROOT=${MINGW_SYSROOT:-$MSYS_PREFIX/mingw64}
+        QEMU_BLD_MINGW=${QEMU_BLD_MINGW64:-$QEMU_SRC/build-anyfs-mingw64}
+        LKL_MINGW=${LKL_MINGW64:-$REPO_ROOT/lkl-mingw64}
+        ANYFS_CORE_MINGW=${ANYFS_CORE_MINGW64:-$REPO_ROOT/build-anyfs-mingw64/libanyfs_core.a}
+        LIBBLKID_MINGW=${LIBBLKID_MINGW64:-$REPO_ROOT/build-blkid-mingw64/lib/libblkid.a}
+        NODE_LIB_SUBDIR=win-x64
+        OUT=$SRC/build-win64
+        ;;
+    ia32)
+        MINGW_TARGET=mingw32
+        CROSS_PREFIX=${CROSS_PREFIX:-$MSYS_PREFIX/bin/i686-w64-mingw32-}
+        MINGW_SYSROOT=${MINGW_SYSROOT:-$MSYS_PREFIX/mingw32}
+        QEMU_BLD_MINGW=${QEMU_BLD_MINGW32:-$QEMU_SRC/build-anyfs-mingw32}
+        LKL_MINGW=${LKL_MINGW32:-$REPO_ROOT/lkl-mingw32}
+        ANYFS_CORE_MINGW=${ANYFS_CORE_MINGW32:-$REPO_ROOT/build-anyfs-mingw32/libanyfs_core.a}
+        LIBBLKID_MINGW=${LIBBLKID_MINGW32:-$REPO_ROOT/build-blkid-mingw32/lib/libblkid.a}
+        NODE_LIB_SUBDIR=win-x86
+        OUT=$SRC/build-win32
+        ;;
+    *)
+        echo "build-win64: unsupported --arch=$ARCH (use x64 or ia32)" >&2
+        exit 2
+        ;;
+esac
 
-OUT=$SRC/build-win64
+HEADER_CACHE=${HEADER_CACHE:-/tmp/electron-build-$ARCH}
 
 CC=${CROSS_PREFIX}gcc
 CXX=${CROSS_PREFIX}g++
 
-# 1. Fetch electron headers + node.lib (cached)
+# 1. Fetch electron headers + arch-specific node.lib (cached)
 mkdir -p "$HEADER_CACHE"
 if [ ! -d "$HEADER_CACHE/node_headers" ]; then
-  curl -sSL -o "$HEADER_CACHE/node-headers.tar.gz" \
-    "https://electronjs.org/headers/v${ELECTRON_VERSION}/node-v${ELECTRON_VERSION}-headers.tar.gz"
+  curl -fsSL --retry 3 -o "$HEADER_CACHE/node-headers.tar.gz" \
+    "${DIST_URL}/v${ELECTRON_VERSION}/node-v${ELECTRON_VERSION}-headers.tar.gz"
   tar -xzf "$HEADER_CACHE/node-headers.tar.gz" -C "$HEADER_CACHE"
 fi
-if [ ! -f "$HEADER_CACHE/node.lib" ]; then
-  curl -sSL -o "$HEADER_CACHE/node.lib" \
-    "https://electronjs.org/headers/v${ELECTRON_VERSION}/win-x64/node.lib"
+NODE_LIB="$HEADER_CACHE/${NODE_LIB_SUBDIR}-node.lib"
+if [ ! -f "$NODE_LIB" ]; then
+  curl -fsSL --retry 3 -o "$NODE_LIB" \
+    "${DIST_URL}/v${ELECTRON_VERSION}/${NODE_LIB_SUBDIR}/node.lib"
 fi
 
 # 2. Sanity check inputs (DLL recipe — see header comment)
 for f in \
-    "$ANYFS_CORE_MINGW64" \
-    "$LKL_MINGW64/tools/lkl/lib/liblkl.dll" \
-    "$QEMU_BLD_MINGW64/libanyfs-qemublk.dll" \
+    "$ANYFS_CORE_MINGW" \
+    "$LKL_MINGW/tools/lkl/lib/liblkl.dll" \
+    "$QEMU_BLD_MINGW/libanyfs-qemublk.dll" \
     "$MINGW_SYSROOT/lib/libglib-2.0.dll.a" \
-    "$LIBBLKID_MINGW64"; do
-  [[ -f "$f" ]] || { echo "missing input: $f" >&2; exit 1; }
+    "$LIBBLKID_MINGW"; do
+  [[ -f "$f" ]] || { echo "missing input ($MINGW_TARGET): $f" >&2; exit 1; }
 done
 
 mkdir -p "$OUT"
@@ -87,8 +122,8 @@ INCS=(
   -I "$REPO_ROOT/include/mingw-shims"
   -I "$REPO_ROOT/src/core"
   -I "$LINUX_SRC/tools/lkl/include/mingw32"
-  -I "$LKL_MINGW64/tools/lkl/include"
-  -I "$LKL_MINGW64/arch/lkl/include/generated/uapi"
+  -I "$LKL_MINGW/tools/lkl/include"
+  -I "$LKL_MINGW/arch/lkl/include/generated/uapi"
   -I "$LINUX_SRC/tools/lkl/include"
   -I "$LINUX_SRC/arch/lkl/include"
   -I "$MINGW_SYSROOT/include"
@@ -119,38 +154,38 @@ CFLAGS=(
 )
 
 # 4. Compile
-echo ">>> Compiling binding.cc"
+echo ">>> Compiling binding.cc ($MINGW_TARGET / $ARCH, Electron v${ELECTRON_VERSION})"
 $CXX -c "$SRC/src/binding.cc"            "${INCS[@]}" "${DEFINES[@]}" "${CXXFLAGS[@]}" -o "$OUT/binding.o"
-echo ">>> Compiling anyfs_ts.c"
+echo ">>> Compiling anyfs_ts.c ($MINGW_TARGET / $ARCH)"
 $CC  -c "$SRC/../../native/anyfs_ts.c"   "${INCS[@]}" "${DEFINES[@]}" "${CFLAGS[@]}"  -o "$OUT/anyfs_ts.o"
 
-# 5. Link as .node (PE32+ DLL). Pattern mirrors anyfs-ksmbd.exe's link line:
+# 5. Link as .node (PE32/PE32+ DLL). Pattern mirrors anyfs-ksmbd.exe's link line:
 #    libanyfs_core.a statically; LKL / QEMU-block / glib all as DLLs.
 #    --export-all-symbols keeps napi_register_module_v1 visible by name.
 #    Linker is ld.lld so we can use --delayload=node.exe; binding.cc
 #    redirects the helper to GetModuleHandle(NULL).
-LLD_FAKEBIN=${LLD_FAKEBIN:-/opt/msys2-cross/lld-bin}
+LLD_FAKEBIN=${LLD_FAKEBIN:-$MSYS_PREFIX/lld-bin}
 [[ -x "$LLD_FAKEBIN/ld.lld" ]] || {
     echo "error: $LLD_FAKEBIN/ld.lld missing — run:" >&2
     echo "  mkdir -p $LLD_FAKEBIN && ln -sf \$(which ld.lld-20 || which ld.lld) $LLD_FAKEBIN/ld.lld" >&2
     exit 1
 }
 
-echo ">>> Linking anyfs_native.node (ld.lld, --delayload=node.exe)"
+echo ">>> Linking anyfs_native.node ($ARCH, ld.lld --delayload=node.exe)"
 $CXX -shared -o "$OUT/anyfs_native.node" \
   -B"$LLD_FAKEBIN" -fuse-ld=lld \
   "$OUT/binding.o" "$OUT/anyfs_ts.o" \
   -L"$MINGW_SYSROOT/lib" \
   -Wl,--start-group \
-    "$ANYFS_CORE_MINGW64" \
-    "$(dirname "$ANYFS_CORE_MINGW64")/libanyfs_u8.a" \
-    "$LIBBLKID_MINGW64" \
-    "$LKL_MINGW64/tools/lkl/lib/liblkl.dll" \
-    "$QEMU_BLD_MINGW64/libanyfs-qemublk.dll" \
+    "$ANYFS_CORE_MINGW" \
+    "$(dirname "$ANYFS_CORE_MINGW")/libanyfs_u8.a" \
+    "$LIBBLKID_MINGW" \
+    "$LKL_MINGW/tools/lkl/lib/liblkl.dll" \
+    "$QEMU_BLD_MINGW/libanyfs-qemublk.dll" \
     "$MINGW_SYSROOT/lib/libglib-2.0.dll.a" \
     "$MINGW_SYSROOT/lib/libintl.dll.a" \
   -Wl,--end-group \
-  "$HEADER_CACHE/node.lib" \
+  "$NODE_LIB" \
   -Wl,--delayload=node.exe \
   -pthread \
   -lsynchronization -lws2_32 -liphlpapi \
@@ -159,5 +194,5 @@ $CXX -shared -o "$OUT/anyfs_native.node" \
   -Wl,--export-all-symbols
 
 echo
-echo "Built: $(file $OUT/anyfs_native.node | head -1)"
-echo "Size : $(stat -c %s $OUT/anyfs_native.node) bytes"
+echo "Built: $(file "$OUT/anyfs_native.node" | head -1)"
+echo "Size : $(stat -c %s "$OUT/anyfs_native.node") bytes"

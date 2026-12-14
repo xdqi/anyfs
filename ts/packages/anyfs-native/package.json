@@ -9,10 +9,10 @@
         "test": "node test/smoke.mjs"
     },
     "dependencies": {
-        "node-addon-api": "^8.0.0"
+        "node-addon-api": "^8.9.2"
     },
     "devDependencies": {
-        "node-gyp": "^11.0.0",
-        "@types/node": "^22.0.0"
+        "node-gyp": "^13.2.0",
+        "@types/node": "^26.6.12"
     }
 }

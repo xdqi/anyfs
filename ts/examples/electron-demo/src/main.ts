@@ -540,7 +540,8 @@ function installAnyfsNativeIpc() {
                 console.log(`[anyfs-native] proxy worker exited with code=${code}`);
             });
             worker.on('error', (err) => {
-                console.error(`[anyfs-native] proxy worker error: ${err.message}`);
+                const msg = err instanceof Error ? err.message : String(err);
+                console.error(`[anyfs-native] proxy worker error: ${msg}`);
             });
             const result = await new Promise<{ port: number } | { error: string }>(
                 (resolve, reject) => {

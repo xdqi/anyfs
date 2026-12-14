@@ -27,7 +27,11 @@ linux)
     ;;
 win32)
     exe="$pkg/anyfs-demo.exe"; res="$pkg/resources"
-    node_fmt='PE32\+ executable.*DLL'
+    if [[ "$arch" == ia32 ]]; then
+        node_fmt='PE32 executable.*DLL'
+    else
+        node_fmt='PE32\+ executable.*DLL'
+    fi
     ;;
 darwin)
     exe="$pkg/anyfs-demo.app/Contents/MacOS/anyfs-demo"; res="$pkg/anyfs-demo.app/Contents/Resources"
@@ -39,6 +43,7 @@ case "$platform/$arch" in
 linux/x64) arch_fmt='x86-64' ;;
 linux/arm64) arch_fmt='aarch64' ;;
 win32/x64) arch_fmt='x86-64' ;;
+win32/ia32) arch_fmt='(i386|80386)' ;;
 darwin/x64) arch_fmt='x86_64' ;;
 darwin/arm64) arch_fmt='arm64' ;;
 *) echo "verify-package: unsupported $platform/$arch" >&2; exit 2 ;;
@@ -78,11 +83,11 @@ if [[ $no_native -eq 0 ]]; then
         desc="$(file -b "$f")"
         echo "  native/$(basename "$f"): $desc"
         [[ "$desc" =~ $node_fmt ]] || err "$(basename "$f") is not a $platform addon: $desc"
-        [[ "$desc" == *"$arch_fmt"* ]] || err "$(basename "$f") is not $arch: $desc"
+        [[ "$desc" =~ $arch_fmt ]] || err "$(basename "$f") is not $arch: $desc"
     done
     case "$platform" in
     linux)
-        # Electron 42 needs glibc 2.25; the addons may not ask for more and
+        # Electron 45 needs glibc 2.25; the addons may not ask for more and
         # may only leave napi_* undefined (resolved from the host binary).
         for f in "$res/native/"*.node; do
             "$repo_root/scripts/check_linux_abi.sh" --allow-undefined='^(napi_|node_api_)' \

@@ -16,19 +16,21 @@
         "package:win": "pnpm build && pnpm stage:renderer && pnpm stage:native:win64 && bash scripts/collect-native.sh win32 staging/native-win32 && bash scripts/package.sh --platform=win32 --arch=x64 --native-dir=staging/native-win32",
         "package:wasm": "pnpm build && pnpm stage:renderer && bash scripts/package.sh --platform=linux --arch=x64 --no-native",
         "package:win:wasm": "pnpm build && pnpm stage:renderer && bash scripts/package.sh --platform=win32 --arch=x64 --no-native",
-        "package:mac:wasm": "pnpm build && pnpm stage:renderer && bash scripts/package.sh --platform=darwin --arch=arm64 --no-native"
+        "package:mac:wasm": "pnpm build && pnpm stage:renderer && bash scripts/package.sh --platform=darwin --arch=arm64 --no-native",
+        "package:win32": "pnpm build && pnpm stage:renderer && bash scripts/collect-native.sh win32 --arch=ia32 staging/native-win32-ia32 && bash scripts/package.sh --platform=win32 --arch=ia32 --native-dir=staging/native-win32-ia32",
+        "package:win32:wasm": "pnpm build && pnpm stage:renderer && bash scripts/package.sh --platform=win32 --arch=ia32 --no-native"
     },
     "optionalDependencies": {
         "@anyfs/native": "workspace:*",
         "drivelist": "file:../../../../drivelist-anyfs"
     },
     "devDependencies": {
-        "@electron/packager": "^18.3.6",
-        "@types/node": "^22.0.0",
-        "concurrently": "^9.0.0",
-        "electron": "^42.2.0",
-        "esbuild": "^0.25.0",
-        "typescript": "^5.5.4",
-        "wait-on": "^8.0.0"
+        "@electron/packager": "^20.3.1",
+        "@types/node": "^26.6.12",
+        "concurrently": "^10.1.0",
+        "electron": "^45.7.0",
+        "esbuild": "^0.28.2",
+        "typescript": "^7.0.2",
+        "wait-on": "^9.5.1"
     }
 }

@@ -14,7 +14,7 @@
         "dist"
     ],
     "scripts": {
-        "build": "tsup src/index.ts --format esm --dts --clean --external react --external @anyfs/core",
+        "build": "tsup src/index.ts --format esm --clean --external react --external @anyfs/core && tsc --emitDeclarationOnly",
         "test": "vitest run"
     },
     "peerDependencies": {
@@ -24,13 +24,13 @@
         "@anyfs/core": "workspace:*"
     },
     "devDependencies": {
-        "typescript": "^5.5.4",
-        "tsup": "^8.3.0",
-        "@types/react": "^19.0.0",
-        "react": "^19.0.0",
-        "react-dom": "^19.0.0",
-        "vitest": "^3.0.0",
-        "jsdom": "^25.0.0",
-        "@testing-library/react": "^16.1.0"
+        "typescript": "^7.0.2",
+        "tsup": "^9.0.0",
+        "@types/react": "^19.3.3",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+        "vitest": "^5.1.2",
+        "jsdom": "^31.3.0",
+        "@testing-library/react": "^16.3.3"
     }
 }

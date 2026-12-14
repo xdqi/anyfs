@@ -10,6 +10,7 @@ name: electron
 #   wasm.yml     anyfs-web-dist            renderer + hashed wasm fallback
 #   linux.yml    anyfs-native-linux-x64    anyfs_native.node, drivelist.node
 #   mingw64.yml  anyfs-native-win32-x64    the same + their DLL closure
+#                anyfs-native-win32-ia32   32-bit Windows addons + DLL closure
 #   macos.yml    anyfs-native-darwin-<a>   anyfs_native.node, liblkl-kernel.dylib
 #                drivelist-darwin-<a>      drivelist.node (built on a Mac)
 # drivelist's JavaScript comes from the pinned fork (fetch-drivelist.sh).
@@ -190,6 +191,11 @@ jobs:
             arch: x64
             native: anyfs-native-win32-x64
             native_run: mingw64_run
+          - platform: win32
+            os: windows
+            arch: ia32
+            native: anyfs-native-win32-ia32
+            native_run: mingw64_run
           - platform: darwin
             os: macos
             arch: arm64
@@ -223,7 +229,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/electron
-          key: electron-${{ matrix.platform }}-${{ hashFiles('ts/pnpm-lock.yaml') }}
+          key: electron-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('ts/pnpm-lock.yaml', 'ts/examples/electron-demo/scripts/electron-version.mjs') }}
       # drivelist is a file: dependency on ../drivelist-anyfs; build:main
       # bundles its JavaScript (verify-package.sh fails if it did not). The
       # @anyfs/native filter keeps node-gyp from running for the addon,
@@ -312,6 +318,13 @@ jobs:
             runner: windows-2025
             ext: zip
             cli: anyfs-reader-win64
+            cli_run: mingw64_run
+          - platform: win32
+            os: windows
+            arch: ia32
+            runner: windows-2025
+            ext: zip
+            cli: anyfs-reader-win32
             cli_run: mingw64_run
           - platform: darwin
             os: macos
@@ -627,6 +640,6 @@ jobs:
             prerelease=()
             [[ "$TAG" == *-* ]] && prerelease=(--prerelease)
             gh release create "$TAG" -R "$REPO" --verify-tag --title "anyfs $TAG" "${prerelease[@]}" \
-              --notes "Desktop app (Electron) packages for Linux x64, Windows x64 and macOS arm64/x64, built from ${SHA:0:7}. Not code-signed (macOS: ad hoc); see docs/distribution.md for installation and verification." \
+              --notes "Desktop app (Electron) packages for Linux x64, Windows x64/ia32 and macOS arm64/x64, built from ${SHA:0:7}. Not code-signed (macOS: ad hoc); see docs/distribution.md for installation and verification." \
               "${files[@]}"
           fi

@@ -58,8 +58,9 @@ function listWasmBundle(rendererDir: string): string[] {
     const root = join(rendererDir, 'wasm');
     if (!existsSync(root)) return [];
     const out: string[] = [];
-    for (const dir of readdirSync(root)) {
-        for (const f of readdirSync(join(root, dir))) out.push(`wasm/${dir}/${f}`);
+    for (const ent of readdirSync(root, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        for (const f of readdirSync(join(root, ent.name))) out.push(`wasm/${ent.name}/${f}`);
     }
     return out.sort();
 }

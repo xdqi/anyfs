@@ -76,7 +76,7 @@ if [[ -z "${ELECTRON_TARGET:-}" ]]; then
     if [[ -f "$demo_pkg" ]]; then
         ELECTRON_TARGET="$(node -p "require('$demo_pkg').version")"
     else
-        ELECTRON_TARGET="42.3.0"
+        ELECTRON_TARGET="45.7.0"
     fi
 fi
 devdir="${npm_config_devdir:-${XDG_CACHE_HOME:-$HOME/.cache}/node-gyp}"

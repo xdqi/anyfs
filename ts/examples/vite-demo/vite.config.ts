@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { createHash } from 'crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync } from 'fs';
 import path from 'path';
@@ -28,9 +29,9 @@ const devServerHeaders = {
 
 // react-dnd@11 (transitive via chonky) calls ReactDOM.findDOMNode at render
 // time. React 19 removed the export, so the file browser crashes the moment
-// it mounts. Patch the pre-bundled react-dom CJS entry to re-add a fiber-walk
-// implementation. Hook the esbuild pre-bundle step (dev) and the rollup
-// build (prod).
+// it mounts. Patch the react-dom CJS entry to re-add a fiber-walk
+// implementation in both dev dep pre-bundling (optimizeDeps.rolldownOptions)
+// and the production Rolldown build (plugins).
 const findDOMNodeShim = `
 ;(function patchFindDOMNode(){
     var __m = module.exports;
@@ -52,24 +53,9 @@ const findDOMNodeShim = `
 })();
 `;
 
-function reactDomFindDOMNodeEsbuildPlugin() {
+function reactDomFindDOMNodePlugin(): Plugin {
     return {
         name: 'react-dom-findDOMNode-shim',
-        setup(build: any) {
-            build.onLoad({ filter: /node_modules\/react-dom\/index\.js$/ }, (args: any) => {
-                const original = readFileSync(args.path, 'utf8');
-                return { contents: original + findDOMNodeShim, loader: 'js' };
-            });
-        },
-    };
-}
-
-// Same patch for the production rollup build. optimizeDeps' esbuild plugin
-// only runs in dev; without this the chonky → react-dnd@11 → findDOMNode
-// crash returns the moment you `vite build` and load the bundle.
-function reactDomFindDOMNodeRollupPlugin() {
-    return {
-        name: 'react-dom-findDOMNode-shim-rollup',
         transform(code: string, id: string) {
             if (/node_modules\/react-dom\/index\.js$/.test(id)) {
                 return { code: code + findDOMNodeShim, map: null };
@@ -98,7 +84,7 @@ function versionedWasmPlugin(): Plugin {
         name: 'anyfs-versioned-wasm',
         config(_config, { command }) {
             if (command === 'build') {
-                const src = path.resolve(__dirname, 'public/wasm');
+                const src = path.resolve(import.meta.dirname, 'public/wasm');
                 const hash = createHash('sha256');
                 for (const f of WASM_SET) {
                     const p = path.join(src, f);
@@ -130,7 +116,7 @@ function versionedWasmPlugin(): Plugin {
 }
 
 export default defineConfig({
-    plugins: [react(), reactDomFindDOMNodeRollupPlugin(), versionedWasmPlugin()],
+    plugins: [tailwindcss(), react(), reactDomFindDOMNodePlugin(), versionedWasmPlugin()],
     server: { headers: devServerHeaders },
     preview: {
         headers: devServerHeaders,
@@ -139,8 +125,8 @@ export default defineConfig({
     optimizeDeps: {
         // The wasm shim does dynamic worker imports; let Vite leave it alone.
         exclude: ['@anyfs/core'],
-        esbuildOptions: {
-            plugins: [reactDomFindDOMNodeEsbuildPlugin()],
+        rolldownOptions: {
+            plugins: [reactDomFindDOMNodePlugin()],
         },
     },
     worker: { format: 'es' },

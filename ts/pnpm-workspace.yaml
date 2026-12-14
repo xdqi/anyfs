@@ -7,8 +7,8 @@ confirmModulesPurge: false
 onlyBuiltDependencies:
   - esbuild
 overrides:
-  '@types/react': ^19.0.0
-  '@types/react-dom': ^19.0.0
+  '@types/react': ^19.3.3
+  '@types/react-dom': ^19.3.0
 allowBuilds:
   '@anyfs/native': true
   '@fortawesome/fontawesome-common-types': false
@@ -17,3 +17,7 @@ allowBuilds:
   drivelist: true
   electron: true
   esbuild: true
+minimumReleaseAgeExclude:
+  - jsdom@31.3.0
+  - prettier@3.10.3
+  - whatwg-url@17.3.2

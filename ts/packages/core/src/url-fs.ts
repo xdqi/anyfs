@@ -44,7 +44,7 @@ interface UrlFsMountOpts {
  *  if absent or the total is `*` (unknown). */
 function totalFromContentRange(header: string | null): number {
     const m = (header ?? '').match(/\/\s*(\d+)\s*$/);
-    return m ? Number.parseInt(m[1], 10) : Number.NaN;
+    return m?.[1] ? Number.parseInt(m[1], 10) : Number.NaN;
 }
 
 function probeUrl(url: string): { size: number } {

@@ -98,8 +98,8 @@ Known footguns (from working on this UI):
 A Node N-API addon that links against the native `liblkl.so` /
 `libanyfs-qemublk.so` instead of the wasm build. Same JS surface as
 `@anyfs/core`, ~10× the throughput. Linux (`node-gyp`, zig at glibc 2.25), Windows
-(cross-built with mingw, `scripts/build-win64.sh`) and macOS (cross-built with zig,
-`scripts/build-macos.sh`).
+(cross-built with mingw, `scripts/build-win64.sh` and `scripts/build-win32.sh`) and
+macOS (cross-built with zig, `scripts/build-macos.sh`).
 
 ```bash
 pnpm -C ts -F @anyfs/native build   # node-gyp rebuild
@@ -110,7 +110,7 @@ pnpm -C ts -F @anyfs/native test
 
 ### `examples/vite-demo`
 
-Vite + React 19 + Tailwind 3. The deployed app at
+Vite 8 + React 19 + Tailwind 4. The deployed app at
 <https://anyfs.kosaka.moe> serves this build. It boots `@anyfs/core` during the
 landing screen (`project_anyfs_landing_prewarm`), accepts file drops and HTTP
 URLs (`@anyfs/core/url-fs`), and renders the disk tree with `@anyfs/trees`.
