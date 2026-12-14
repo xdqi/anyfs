@@ -67,12 +67,13 @@ HOST_TRIPLET="i686-w64-mingw32"
 CC="$MSYS_PREFIX/bin/${HOST_TRIPLET}-gcc"
 CXX="$MSYS_PREFIX/bin/${HOST_TRIPLET}-g++"
 AR="$MSYS_PREFIX/bin/${HOST_TRIPLET}-ar"
+NM="$MSYS_PREFIX/bin/${HOST_TRIPLET}-nm"
 RANLIB="$MSYS_PREFIX/bin/${HOST_TRIPLET}-ranlib"
 STRIP="$MSYS_PREFIX/bin/${HOST_TRIPLET}-strip"
 WINDRES="$MSYS_PREFIX/bin/${HOST_TRIPLET}-windres"
 PKG_CONFIG_WRAPPER="$SCRIPT_DIR/lib/mingw32-pkg-config.sh"
 
-for tool in "$CC" "$CXX" "$AR" "$RANLIB" "$WINDRES" meson ninja perl; do
+for tool in "$CC" "$CXX" "$AR" "$NM" "$RANLIB" "$WINDRES" meson ninja perl; do
     command -v "$tool" >/dev/null || { echo "missing required tool: $tool" >&2; exit 1; }
 done
 
@@ -173,8 +174,10 @@ build_openssl() {
         sed -i 's|^Libs: -L${libdir} -lcrypto$|Libs: -L${libdir} -lcrypto -lws2_32 -lgdi32 -lcrypt32 -ladvapi32|' \
             "$SYSROOT/lib/pkgconfig/libcrypto.pc"
     fi
-    # Verify no object in libcrypto.a references BCrypt* symbols.
-    if "${HOST_TRIPLET}-nm" -u "$SYSROOT/lib/libcrypto.a" 2>/dev/null | grep -i "BCrypt"; then
+    # Verify no object in libcrypto.a references BCrypt* symbols (anchor on
+    # `U ` lines so archive member names like `libcrypto-lib-*.obj:` do not
+    # match the substring `bcrypt` inside `libcrypto`).
+    if "$NM" -u "$SYSROOT/lib/libcrypto.a" | grep -iE '^[[:space:]]+U[[:space:]].*bcrypt'; then
         echo "FAIL: libcrypto.a unexpectedly references BCrypt symbols" >&2
         exit 1
     fi
