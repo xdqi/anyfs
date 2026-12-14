@@ -10,9 +10,10 @@ name: mingw64
 # mirrored from ~/msys2-cross). bootstrap.tar.xz unpacks a self-contained
 # pacman-static under /opt/msys2-cross; we then install the mingw{64,32} GCC +
 # binutils + pkg-config packages, plus the upstream MSYS2 sysroot libraries
-# (zlib, zstd, bzip2, curl, and glib2 on mingw64; upstream MSYS2 dropped
-# mingw-w64-i686-glib2 so build-mingw32 cross-builds GLib via
-# scripts/build_glib_mingw32.sh) that LKL/QEMU/anyfs link against.
+# (zlib, zstd, bzip2, curl, and glib2 on mingw64; on mingw32, XP-clean base
+# libs zlib/bzip2/pcre2/gettext-runtime come from MSYS2 while the Windows XP
+# SP3 overlay sysroot — winwrap, winpthreads, zstd, OpenSSL, curl, GLib — is
+# fetched via scripts/fetch_sysroot.sh mingw32) that LKL/QEMU/anyfs link against.
 #
 # anyfs-winfsp.exe is intentionally skipped: WinFSP headers aren't available
 # in CI, and the server tarball doesn't need the FUSE frontend.
@@ -431,18 +432,18 @@ jobs:
             flex bison bc rsync libelf-dev libssl-dev \
             fakeroot xz-utils ca-certificates curl
 
-      # Upstream MSYS2 dropped mingw-w64-i686-glib2 while keeping the rest of
-      # [mingw32]. Install the mingw32 cross toolchain + core sysroot libs via
-      # msys-pacman, then cross-build GLib into /opt/msys2-cross/mingw32 so the
-      # whole prefix is cached together.
+      # Install the mingw32 cross toolchain and XP-clean base MSYS2 libs only;
+      # post-XP / dropped libraries (winpthreads, zstd, OpenSSL, curl, GLib,
+      # plus libwinwrap.a) come from the prebuilt XP overlay sysroot fetched
+      # below into .toolchain/mingw32-sysroot/.
       - name: Cache msys2-cross toolchain (mingw32)
         id: cache-msys
         uses: actions/cache@v6
         with:
           path: ${{ env.MSYS_CROSS_PREFIX }}
-          key: msys-cross-mingw32-v1-${{ hashFiles('.github/workflows/mingw64.yml', 'scripts/build_glib_mingw32.sh', 'scripts/lib/sysroot_sources.sh') }}
+          key: msys-cross-mingw32-v2-${{ hashFiles('.github/workflows/mingw64.yml') }}
 
-      - name: Install msys2-cross toolchain and build GLib (mingw32)
+      - name: Install msys2-cross toolchain (mingw32)
         if: steps.cache-msys.outputs.cache-hit != 'true'
         run: |
           curl -fsSL --retry 3 -o /tmp/bootstrap.tar.xz \
@@ -460,14 +461,13 @@ jobs:
 
           "${MSYS_CROSS_PREFIX}/bin/msys-pacman" -S --noconfirm \
             mingw-w64-i686-zlib \
-            mingw-w64-i686-zstd \
             mingw-w64-i686-bzip2 \
-            mingw-w64-i686-curl \
-            mingw-w64-i686-libffi \
             mingw-w64-i686-pcre2 \
             mingw-w64-i686-gettext-runtime
 
-          ./scripts/build_glib_mingw32.sh --prefix="${MSYS_CROSS_PREFIX}" -j"$(nproc)"
+      # config.sh auto-prefers .toolchain/mingw32-sysroot.
+      - name: Fetch mingw32 XP overlay sysroot
+        run: ./scripts/fetch_sysroot.sh mingw32
 
       - name: Put msys2-cross on PATH
         run: |
@@ -475,8 +475,7 @@ jobs:
           echo "=== sanity ==="
           "${MSYS_CROSS_PREFIX}/bin/i686-w64-mingw32-gcc" --version | head -1
           "${MSYS_CROSS_PREFIX}/bin/i686-w64-mingw32-ld" --version | head -1
-          "${MSYS_CROSS_PREFIX}/bin/i686-w64-mingw32-pkg-config" \
-            --modversion glib-2.0
+          ./scripts/lib/mingw32-pkg-config.sh --modversion glib-2.0 libcurl libzstd zlib
 
       - name: Cache peru-synced deps
         id: cache-deps
@@ -490,7 +489,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: lkl-mingw32
-          key: lkl-mingw32-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/mingw/**') }}
+          key: lkl-mingw32-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/mingw/**', 'scripts/lib/sysroot_tags.sh') }}
           restore-keys: |
             lkl-mingw32-
 
@@ -508,7 +507,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: deps/qemu/build-anyfs-mingw32
-          key: qemu-mingw32-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'patches/qemu/**') }}
+          key: qemu-mingw32-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'patches/qemu/**', 'scripts/lib/sysroot_tags.sh', 'scripts/lib/mingw32-pkg-config.sh') }}
           restore-keys: |
             qemu-mingw32-
 

@@ -74,7 +74,7 @@ SYSROOT=/tmp/sysroot ./scripts/build_wasm_sysroot.sh
 ```
 
 Takes ~12 minutes. Requires emsdk (the recipe was validated with emcc 7.0.5
-— the same version `.github/workflows/wasm-sysroot.yml` pins), meson, ninja,
+— the same version `.github/workflows/sysroots.yml` pins), meson, ninja,
 pkg-config, and a util-linux v2.42.4 checkout with a generated `./configure`
 (`./autogen.sh`); the tree is located via `paths.util_linux` or the `UL_SRC`
 env override. Full runs end with the manifest parity check and fail on any

@@ -6,8 +6,9 @@ name: linux
 #
 # Toolchain: zig cc at a pinned glibc floor (x86_64-linux-gnu.2.11, baseline
 # x86-64) for everything but the LKL kernel half, which stays on the runner's
-# gcc with KCFLAGS pinning the ISA. Third-party libraries come from the static
-# sysroot built by scripts/build_linux_sysroot.sh, so the runner's distro
+# gcc with KCFLAGS pinning the ISA. Third-party libraries come from the prebuilt
+# static sysroot fetched via scripts/fetch_sysroot.sh linux (built by
+# scripts/build_linux_sysroot.sh via sysroots.yml), so the runner's distro
 # doesn't reach the output; check_linux_abi.sh gates the tarball.
 #
 # LKL kernel:  deps/linux  (upstream lkl/linux, pinned in peru.yaml)
@@ -122,7 +123,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: deps/qemu/build-anyfs-linux-amd64
-          key: qemu-linux-amd64-zig-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'scripts/lib/zig-cc.sh', 'patches/qemu/series.native', 'scripts/build_linux_sysroot.sh', 'scripts/lib/sysroot_sources.sh', 'build.config.toml') }}
+          key: qemu-linux-amd64-zig-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'scripts/lib/zig-cc.sh', 'patches/qemu/series.native', 'scripts/lib/sysroot_tags.sh') }}
           restore-keys: |
             qemu-linux-amd64-zig-
 
@@ -143,16 +144,9 @@ jobs:
       - name: Install zig
         run: ./scripts/fetch_zig.sh
 
-      - name: Cache linux sysroot
-        id: cache-sysroot
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/anyfs-linux-sysroot
-          key: linux-sysroot-${{ hashFiles('scripts/build_linux_sysroot.sh', 'scripts/lib/sysroot_sources.sh', 'scripts/lib/linux_sysroot.manifest', 'scripts/lib/zig-cc.sh', 'patches/sysroot/**', 'build.config.toml') }}
-
-      - name: Build linux sysroot
-        if: steps.cache-sysroot.outputs.cache-hit != 'true'
-        run: ./scripts/build_linux_sysroot.sh
+      # config.sh auto-prefers .toolchain/linux-sysroot over paths.linux_sysroot.
+      - name: Fetch linux sysroot
+        run: ./scripts/fetch_sysroot.sh linux
 
       - name: Sync pinned dependencies
         if: steps.cache-deps.outputs.cache-hit != 'true'
@@ -407,4 +401,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           scripts/ci/prune-caches.sh 2 sccache-linux-amd64-
-          scripts/ci/prune-caches.sh 1 lkl-linux-amd64-zig- qemu-linux-amd64-zig- linux-sysroot- deps- oot-fs-
+          scripts/ci/prune-caches.sh 1 lkl-linux-amd64-zig- qemu-linux-amd64-zig- deps- oot-fs-

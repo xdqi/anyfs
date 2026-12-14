@@ -82,7 +82,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: deps/qemu/build-anyfs-wasm
-          key: qemu-wasm-v2-${{ hashFiles('peru.yaml', 'scripts/build_qemu_wasm.sh', 'patches/qemu/**') }}
+          key: qemu-wasm-v2-${{ hashFiles('peru.yaml', 'scripts/build_qemu_wasm.sh', 'patches/qemu/**', 'scripts/lib/sysroot_tags.sh') }}
           restore-keys: |
             qemu-wasm-v2-
 
@@ -96,7 +96,7 @@ jobs:
         run: peru sync
 
       # Pinned to the emcc the bundle was validated with (same as
-      # wasm-sysroot.yml). Bump deliberately and re-validate.
+      # sysroots.yml). Bump deliberately and re-validate.
       #
       # Installed by hand at $HOME/emsdk — a path that is IDENTICAL on
       # every runner — instead of mymindstorm/setup-emsdk, which extracts
@@ -140,7 +140,7 @@ jobs:
       # config.sh auto-prefers .toolchain/wasm-sysroot, and
       # ANYFS_TOOLCHAINS_EMSDK falls back to $EMSDK (set above).
       - name: Fetch wasm sysroot
-        run: ./scripts/fetch_wasm_sysroot.sh
+        run: ./scripts/fetch_sysroot.sh wasm
 
       - name: Unit-test wasm_apply_lds.py
         run: python3 scripts/lkl-wasm-tools/test_wasm_apply_lds.py -v

@@ -123,17 +123,11 @@ jobs:
           key: macos-lkl-${{ matrix.lkl }}-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/lkl-linux-cc.sh', 'scripts/lib/zig-cc.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/posix/**', 'patches/linux/macho/**') }}
           restore-keys: |
             macos-lkl-${{ matrix.lkl }}-
-      - name: Cache macOS sysroot (${{ matrix.arch }})
-        id: cache-sysroot
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/anyfs-macos-sysroot/${{ matrix.arch }}
-          key: macos-sysroot-${{ matrix.arch }}-${{ hashFiles('scripts/build_macos_sysroot.sh', 'scripts/lib/sysroot_sources.sh', 'scripts/lib/macos_sysroot.manifest', 'patches/sysroot/**', 'scripts/lib/zig-cc.sh', 'scripts/macho/zig-macos.sh', 'scripts/macho/macos_target.sh', 'scripts/macho/sdk-stubs/**', 'build.config.toml') }}
       - name: Cache QEMU build (macos-${{ matrix.arch }})
         uses: actions/cache@v6
         with:
           path: deps/qemu/build-anyfs-macos-${{ matrix.arch }}
-          key: macos-qemu-${{ matrix.arch }}-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'scripts/lib/qemu_patches.sh', 'patches/qemu/*.patch', 'patches/qemu/series.native', 'scripts/build_macos_sysroot.sh', 'scripts/lib/sysroot_sources.sh', 'scripts/lib/macos_sysroot.manifest', 'patches/sysroot/**', 'scripts/lib/zig-cc.sh', 'scripts/macho/zig-macos.sh', 'scripts/macho/macos_target.sh', 'scripts/macho/sdk-stubs/**', 'build.config.toml') }}
+          key: macos-qemu-${{ matrix.arch }}-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'scripts/lib/qemu_patches.sh', 'patches/qemu/*.patch', 'patches/qemu/series.native', 'scripts/lib/sysroot_tags.sh', 'scripts/lib/zig-cc.sh', 'scripts/macho/zig-macos.sh', 'scripts/macho/macos_target.sh', 'scripts/macho/sdk-stubs/**') }}
           restore-keys: |
             macos-qemu-${{ matrix.arch }}-
 
@@ -148,9 +142,9 @@ jobs:
         run: |
           ./scripts/macho/build_kernel_dylib.sh --arch=${{ matrix.arch }}
           ./scripts/macho/build_host_lib.sh --arch=${{ matrix.arch }}
-      - name: macOS dependency sysroot
-        if: steps.cache-sysroot.outputs.cache-hit != 'true'
-        run: ./scripts/build_macos_sysroot.sh --arch=${{ matrix.arch }}
+      # config.sh auto-prefers .toolchain/macos-sysroot over paths.macos_sysroot.
+      - name: Fetch macOS dependency sysroot (${{ matrix.arch }})
+        run: ./scripts/fetch_sysroot.sh macos --arch=${{ matrix.arch }}
       - name: QEMU block layer
         run: ./scripts/build_qemu.sh --qemu-src=deps/qemu --targets=macos-${{ matrix.arch }} -j"$(nproc)"
       - name: anyfs core and CLI tools
@@ -302,4 +296,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          scripts/ci/prune-caches.sh 1 apt-macos-build- macos-lkl-linux-arm64- macos-lkl-linux-amd64- macos-qemu-arm64- macos-qemu-x86_64- macos-sysroot-arm64- macos-sysroot-x86_64-
+          scripts/ci/prune-caches.sh 1 apt-macos-build- macos-lkl-linux-arm64- macos-lkl-linux-amd64- macos-qemu-arm64- macos-qemu-x86_64-
