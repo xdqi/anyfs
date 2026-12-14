@@ -173,7 +173,7 @@ build_one() {
     fi
 
     # Ensure ANYFS_TOOLCHAINS_MSYS2_CROSS/bin wins on PATH for mingw targets
-    # (supports isolated local toolchains without mutating /opt/msys2-cross).
+    # (supports isolated local toolchains without mutating the default prefix).
     local mingw_path_env=()
     if [[ "$NAME" == mingw* && -d "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin" ]]; then
         mingw_path_env=(PATH="$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin:$PATH")
