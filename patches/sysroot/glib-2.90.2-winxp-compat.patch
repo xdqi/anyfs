@@ -1,0 +1,240 @@
+--- a/glib/gpoll.c
++++ b/glib/gpoll.c
+@@ -300,14 +300,10 @@
+   return data->retval;
+ }
+ 
+-static VOID CALLBACK
+-poll_single_worker_wrapper (PTP_CALLBACK_INSTANCE instance,
+-                            PVOID                 context,
+-                            PTP_WORK              work)
++static DWORD WINAPI
++poll_single_thread_wrapper (LPVOID context)
+ {
+-  UNREFERENCED_PARAMETER (instance);
+-  UNREFERENCED_PARAMETER (work);
+-
++  /* anyfs-reader: Windows XP SP3 lacks Vista threadpool APIs. */
+   GWin32PollThreadData *data = context;
+ 
+   poll_single_thread (data);
+@@ -319,6 +315,8 @@
+       g_error ("gpoll: failed to signal the stop event: %s", emsg);
+       g_free (emsg);
+     }
++
++  return 0;
+ }
+ 
+ static void
+@@ -372,13 +370,13 @@
+ }
+ 
+ static void
+-cleanup_workers (guint     nworkers,
+-                 PTP_WORK *work_handles)
++cleanup_workers (guint   nworkers,
++                 HANDLE *thread_handles)
+ {
+   for (guint i = 0; i < nworkers; i++)
+     {
+-      if (work_handles[i] != NULL)
+-        CloseThreadpoolWork (work_handles[i]);
++      if (thread_handles[i] != NULL)
++        CloseHandle (thread_handles[i]);
+     }
+ }
+ 
+@@ -400,7 +398,7 @@
+   DWORD thread_retval;
+   int retval;
+   GPollFD *msg_fd = NULL;
+-  PTP_WORK work_handles[MAXIMUM_WAIT_OBJECTS] = { NULL, };
++  HANDLE thread_handles[MAXIMUM_WAIT_OBJECTS] = { NULL, };
+ 
+   if (timeout == -1)
+     timeout = INFINITE;
+@@ -469,18 +467,20 @@
+           threads_data[i].msg_fd = NULL;
+         }
+ 
+-      work_handles[i] = CreateThreadpoolWork (poll_single_worker_wrapper, &threads_data[i],
+-                                              NULL);
+-      if (work_handles[i] == NULL)
++      thread_handles[i] = CreateThread (NULL, 0, poll_single_thread_wrapper,
++                                        &threads_data[i], 0, NULL);
++      if (thread_handles[i] == NULL)
+         {
+           gchar *emsg = g_win32_error_message (GetLastError ());
+-          g_error ("CreateThreadpoolWork failed: %s", emsg);
++          g_error ("CreateThread failed: %s", emsg);
+           g_free (emsg);
++          SetEvent ((HANDLE) stop_event.fd);
++          for (guint j = 0; j < i; j++)
++            if (thread_handles[j] != NULL)
++              WaitForSingleObject (thread_handles[j], INFINITE);
+           retval = -1;
+           goto cleanup;
+         }
+-
+-      SubmitThreadpoolWork (work_handles[i]);
+     }
+ 
+   /* Wait for at least one worker to return */
+@@ -500,11 +500,10 @@
+       goto cleanup;
+     }
+ 
+-  /* Wait for the all workers to finish individually, since we're not using a cleanup group.
+-    We disable fCancelPendingCallbacks since we share the default process threadpool.
+-    */
++  /* Wait for all worker threads to exit. */
+   for (i = 0; i < nthreads; i++)
+-    WaitForThreadpoolWorkCallbacks (work_handles[i], FALSE);
++    if (thread_handles[i] != NULL)
++      WaitForSingleObject (thread_handles[i], INFINITE);
+ 
+   /* The return value of all the threads give us all the fds that changed state */
+   retval = 0;
+@@ -526,7 +525,7 @@
+       for (f = fds; f < &fds[nfds]; ++f)
+         f->revents = 0;
+     }
+-  cleanup_workers (nthreads, work_handles);
++  cleanup_workers (nthreads, thread_handles);
+   g_free (threads_data);
+   CloseHandle ((HANDLE) stop_event.fd);
+ 
+--- a/glib/gtimezone.c
++++ b/glib/gtimezone.c
+@@ -947,6 +947,32 @@
+   tzi->DaylightBias = reg->DaylightBias;
+ }
+ 
++/* anyfs-reader: RegLoadMUIStringW was introduced in Windows Vista. Resolve it
++ * dynamically so XP SP3 falls through cleanly to RegQueryValueExW. */
++static LSTATUS
++glib_reg_load_mui_string_w (HKEY    hKey,
++                            LPCWSTR pszValue,
++                            LPWSTR  pszOutBuf,
++                            DWORD   cbOutBuf,
++                            LPDWORD pcbData,
++                            DWORD   Flags,
++                            LPCWSTR pszDirectory)
++{
++  typedef LSTATUS (WINAPI *RegLoadMUIStringWFunc) (HKEY, LPCWSTR, LPWSTR, DWORD, LPDWORD, DWORD, LPCWSTR);
++  static gsize init = 0;
++  static RegLoadMUIStringWFunc fn = NULL;
++
++  if (g_once_init_enter (&init))
++    {
++      HMODULE advapi = GetModuleHandleW (L"advapi32.dll");
++      if (advapi != NULL)
++        fn = (RegLoadMUIStringWFunc) (gpointer) GetProcAddress (advapi, "RegLoadMUIStringW");
++      g_once_init_leave (&init, 1);
++    }
++
++  return fn != NULL ? fn (hKey, pszValue, pszOutBuf, cbOutBuf, pcbData, Flags, pszDirectory) : ERROR_CALL_NOT_IMPLEMENTED;
++}
++
+ static guint
+ rules_from_windows_time_zone (const gchar   *identifier,
+                               const gchar   *resolved_identifier,
+@@ -1001,7 +1027,7 @@
+ 
+   /* use RegLoadMUIStringW() to query MUI_Std from the registry if possible, otherwise
+      fallback to querying Std */
+-  if (RegLoadMUIStringW (key, L"MUI_Std", tzi.StandardName,
++  if (glib_reg_load_mui_string_w (key, L"MUI_Std", tzi.StandardName,
+                          size, &size, 0, winsyspath) != ERROR_SUCCESS)
+     {
+       size = sizeof tzi.StandardName;
+@@ -1014,7 +1040,7 @@
+ 
+   /* use RegLoadMUIStringW() to query MUI_Dlt from the registry if possible, otherwise
+      fallback to querying Dlt */
+-  if (RegLoadMUIStringW (key, L"MUI_Dlt", tzi.DaylightName,
++  if (glib_reg_load_mui_string_w (key, L"MUI_Dlt", tzi.DaylightName,
+                          size, &size, 0, winsyspath) != ERROR_SUCCESS)
+     {
+       size = sizeof tzi.DaylightName;
+--- a/glib/gwin32.c
++++ b/glib/gwin32.c
+@@ -1099,10 +1099,11 @@
+   wchar_t event_str[STR_BUFFER_SIZE] = {0};
+   gsize event_str_len;
+ 
+-  _snwprintf_s (pid_str, STR_BUFFER_SIZE, G_N_ELEMENTS (pid_str), L"%lu", pid);
++  /* anyfs-reader: Windows XP msvcrt.dll lacks _snwprintf_s and _ui64toa_s. */
++  _snwprintf (pid_str, STR_BUFFER_SIZE - 1, L"%lu", pid);
+   pid_str[G_N_ELEMENTS (pid_str) - 1] = 0;
+   pid_str_len = wcslen (pid_str);
+-  _snwprintf_s (event_str, STR_BUFFER_SIZE, G_N_ELEMENTS (pid_str), L"%Iu", event);
++  _snwprintf (event_str, STR_BUFFER_SIZE - 1, L"%Iu", event);
+   event_str[G_N_ELEMENTS (pid_str) - 1] = 0;
+   event_str_len = wcslen (event_str);
+ #undef STR_BUFFER_SIZE
+@@ -1244,15 +1245,15 @@
+ 
+       dbgp = copy_chars (dbgp, &dbgs, "Exception code=0x");
+       itoa_buffer[0] = 0;
+-      _ui64toa_s (er->ExceptionCode, itoa_buffer, ITOA_BUFFER_SIZE, 16);
++      _ui64toa (er->ExceptionCode, itoa_buffer, 16);
+       dbgp = copy_chars (dbgp, &dbgs, itoa_buffer);
+       dbgp = copy_chars (dbgp, &dbgs, " flags=0x");
+       itoa_buffer[0] = 0;
+-      _ui64toa_s (er->ExceptionFlags, itoa_buffer, ITOA_BUFFER_SIZE, 16);
++      _ui64toa (er->ExceptionFlags, itoa_buffer, 16);
+       dbgp = copy_chars (dbgp, &dbgs, itoa_buffer);
+       dbgp = copy_chars (dbgp, &dbgs, " at 0x");
+       itoa_buffer[0] = 0;
+-      _ui64toa_s ((guintptr) er->ExceptionAddress, itoa_buffer, ITOA_BUFFER_SIZE, 16);
++      _ui64toa ((guintptr) er->ExceptionAddress, itoa_buffer, 16);
+       dbgp = copy_chars (dbgp, &dbgs, itoa_buffer);
+ 
+       switch (er->ExceptionCode)
+@@ -1269,7 +1270,7 @@
+             dbgp = copy_chars (dbgp, &dbgs, "do something bad");
+           dbgp = copy_chars (dbgp, &dbgs, " at address 0x");
+           itoa_buffer[0] = 0;
+-          _ui64toa_s (er->ExceptionInformation[1], itoa_buffer, ITOA_BUFFER_SIZE, 16);
++          _ui64toa (er->ExceptionInformation[1], itoa_buffer, 16);
+           dbgp = copy_chars (dbgp, &dbgs, itoa_buffer);
+           break;
+         case EXCEPTION_IN_PAGE_ERROR:
+@@ -1284,11 +1285,11 @@
+             dbgp = copy_chars (dbgp, &dbgs, "do something bad with a page");
+           dbgp = copy_chars (dbgp, &dbgs, " at address 0x");
+           itoa_buffer[0] = 0;
+-          _ui64toa_s (er->ExceptionInformation[1], itoa_buffer, ITOA_BUFFER_SIZE, 16);
++          _ui64toa (er->ExceptionInformation[1], itoa_buffer, 16);
+           dbgp = copy_chars (dbgp, &dbgs, itoa_buffer);
+           dbgp = copy_chars (dbgp, &dbgs, " with status ");
+           itoa_buffer[0] = 0;
+-          _ui64toa_s (er->ExceptionInformation[2], itoa_buffer, ITOA_BUFFER_SIZE, 16);
++          _ui64toa (er->ExceptionInformation[2], itoa_buffer, 16);
+           dbgp = copy_chars (dbgp, &dbgs, itoa_buffer);
+           break;
+         default:
+--- a/meson.build
++++ b/meson.build
+@@ -2815,12 +2815,19 @@
+ subdir('build-aux')
+ subdir('tools')
+ subdir('glib')
++# anyfs-reader: mingw32 XP overlay only ships libglib-2.0 and libgthread-2.0
++# (the only GLib libraries QEMU and anyfs use on Windows), avoiding Vista+
++# networking/COM imports in gio/gobject.
++if meson.get_external_property('anyfs_glib_only', false)
++  subdir('gthread')
++else
+ subdir('gobject')
+ subdir('gthread')
+ subdir('gmodule')
+ subdir('gio')
+ subdir('girepository')
+ subdir('fuzzing')
++endif
+ if get_option('tests')
+   subdir('tests')
+ endif

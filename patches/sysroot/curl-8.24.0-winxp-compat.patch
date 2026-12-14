@@ -1,0 +1,151 @@
+--- a/lib/curl_setup.h
++++ b/lib/curl_setup.h
+@@ -159,11 +159,8 @@
+ #    error The minimum build target is Windows Vista (0x0600)
+ #  endif
+ 
+-#  if !defined(CURL_WINDOWS_UWP) && (defined(_MSC_VER) || defined(__MINGW32__))
+-#    ifndef HAVE_IF_NAMETOINDEX
+-#    define HAVE_IF_NAMETOINDEX
+-#    endif
+-#  endif
++/* anyfs-reader: Windows XP SP3 lacks IPHLPAPI.dll!if_nametoindex; let
++ * configure's ac_cv_func_if_nametoindex decide instead of forcing it on. */
+ #endif
+ 
+ /* ================================================================ */
+--- a/lib/curlx/winapi.c
++++ b/lib/curlx/winapi.c
+@@ -105,15 +105,45 @@
+ }
+ 
+ #ifndef WITHOUT_LIBCURL
+-#include <bcrypt.h>
++#include <wincrypt.h>
++
++/* anyfs-reader: Windows XP SP3 lacks bcrypt.dll. Probe BCryptGenRandom at
++ * runtime on Vista+ and fall back to CryptoAPI CryptGenRandom on XP. */
++typedef LONG (WINAPI *anyfs_bcrypt_gen_random_fn)(PVOID, PUCHAR, ULONG, ULONG);
+ 
+ CURLcode curlx_win32_random(unsigned char *entropy, size_t length)
+ {
++  static anyfs_bcrypt_gen_random_fn volatile p_bcrypt_gen_random = NULL;
++  static volatile LONG bcrypt_init = 0;
++
+   memset(entropy, 0, length);
+ 
+-  if(!BCRYPT_SUCCESS(BCryptGenRandom(NULL, entropy, (ULONG)length,
+-                                     BCRYPT_USE_SYSTEM_PREFERRED_RNG)))
+-    return CURLE_FAILED_INIT;
++  if(InterlockedCompareExchange(&bcrypt_init, 1, 0) == 0) {
++    HMODULE hbcrypt = LoadLibraryA("bcrypt.dll");
++    if(hbcrypt)
++      p_bcrypt_gen_random = (anyfs_bcrypt_gen_random_fn)(void *)
++        GetProcAddress(hbcrypt, "BCryptGenRandom");
++    InterlockedExchange(&bcrypt_init, 2);
++  }
++
++  if(InterlockedCompareExchange(&bcrypt_init, 2, 2) == 2 &&
++     p_bcrypt_gen_random) {
++    /* BCRYPT_USE_SYSTEM_PREFERRED_RNG = 0x00000002 */
++    if(p_bcrypt_gen_random(NULL, entropy, (ULONG)length, 0x00000002UL) >= 0)
++      return CURLE_OK;
++  }
++
++  {
++    HCRYPTPROV hprov = 0;
++    BOOL ok = FALSE;
++    if(CryptAcquireContextA(&hprov, NULL, NULL, PROV_RSA_FULL,
++                            CRYPT_VERIFYCONTEXT | CRYPT_SILENT)) {
++      ok = CryptGenRandom(hprov, (DWORD)length, entropy);
++      CryptReleaseContext(hprov, 0);
++    }
++    if(!ok)
++      return CURLE_FAILED_INIT;
++  }
+ 
+   return CURLE_OK;
+ }
+--- a/lib/curlx/win32-fopen.c
++++ b/lib/curlx/win32-fopen.c
+@@ -126,18 +126,18 @@
+     goto cleanup;
+ 
+ #ifndef _UNICODE
+-  /* convert multibyte input to unicode */
+-  if(mbstowcs_s(&needed, NULL, 0, in, 0))
+-    goto cleanup;
+-  if(!needed || needed >= max_path_len)
++  /* convert multibyte input to unicode (XP-compatible mbstowcs) */
++  needed = mbstowcs(NULL, in, 0);
++  if(needed == (size_t)-1 || needed + 1 >= max_path_len)
+     goto cleanup;
++  needed++;
+   ibuf = CURLX_MALLOC(needed * sizeof(wchar_t));
+   if(!ibuf)
+     goto cleanup;
+-  if(mbstowcs_s(&count, ibuf, needed, in, needed - 1))
+-    goto cleanup;
+-  if(count != needed)
++  count = mbstowcs(ibuf, in, needed);
++  if(count == (size_t)-1 || count >= needed)
+     goto cleanup;
++  ibuf[count] = L'\0';
+   in_w = ibuf;
+ #else
+   in_w = in;
+@@ -223,18 +223,18 @@
+   }
+ 
+ #ifndef _UNICODE
+-  /* convert unicode full path to multibyte output */
+-  if(wcstombs_s(&needed, NULL, 0, fbuf, 0))
+-    goto cleanup;
+-  if(!needed || needed >= max_path_len)
++  /* convert unicode full path to multibyte output (XP-compatible wcstombs) */
++  needed = wcstombs(NULL, fbuf, 0);
++  if(needed == (size_t)-1 || needed + 1 >= max_path_len)
+     goto cleanup;
++  needed++;
+   obuf = CURLX_MALLOC(needed);
+   if(!obuf)
+     goto cleanup;
+-  if(wcstombs_s(&count, obuf, needed, fbuf, needed - 1))
+-    goto cleanup;
+-  if(count != needed)
++  count = wcstombs(obuf, fbuf, needed);
++  if(count == (size_t)-1 || count >= needed)
+     goto cleanup;
++  obuf[count] = '\0';
+   *out = obuf;
+   obuf = NULL;
+ #else
+@@ -418,7 +418,7 @@
+       target = fixed;
+     else
+       target = filename_w;
+-    errno = _wfreopen_s(&file, target, mode_w, fp);
++    file = _wfreopen(target, mode_w, fp);
+   }
+   else
+     /* !checksrc! disable ERRNOVAR 1 */
+@@ -430,7 +430,7 @@
+     target = fixed;
+   else
+     target = filename;
+-  errno = freopen_s(&file, target, mode, fp);
++  file = freopen(target, mode, fp);
+ #endif
+ 
+   CURLX_FREE(fixed);
+--- a/configure
++++ b/configure
+@@ -30441,7 +30441,7 @@
+     if test "$curl_cv_winuwp" != "yes" || test "$SCHANNEL_ENABLED" = "1"; then
+     LIBS="-lcrypt32 $LIBS"
+   fi
+-  LIBS="-lbcrypt $LIBS"
++  LIBS="-ladvapi32 $LIBS"
+ fi
+ 
+ case "x$SSL_DISABLED$OPENSSL_ENABLED$GNUTLS_ENABLED$MBEDTLS_ENABLED$WOLFSSL_ENABLED$SCHANNEL_ENABLED$RUSTLS_ENABLED" in

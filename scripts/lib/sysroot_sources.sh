@@ -91,3 +91,16 @@ ICONV_SHA=9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab
 MACFUSE_V=5.5.0
 MACFUSE_URL="https://github.com/macfuse/macfuse/releases/download/macfuse-$MACFUSE_V/macfuse-$MACFUSE_V.dmg"
 MACFUSE_SHA=92c21ef2db4199bcf5bddc8e6efb57b23ecb9715f74ab38cba2c77ab226d3830
+
+# ── mingw32 Windows XP SP3 (NT 5.1) overlay sysroot only ─────────────────
+# Alex313031/winwrap provides static __imp_* thunks redirecting Vista+ Win32
+# and msvcrt *_s symbols onto Windows XP SP3 primitives.
+WINWRAP_V=0.5.5
+WINWRAP_COMMIT=7a58069efad91a7a558fef79996e724702ef56f2
+WINWRAP_URL="https://github.com/Alex313031/winwrap/archive/$WINWRAP_COMMIT.tar.gz"
+WINWRAP_SHA=edf40b7bbb8fe1602257813d9847ec5a12ae897258c9868f38864fc37e85fdc1
+# mingw-w64 v14.0.0 winpthreads built with _WIN32_WINNT=0x0501 replaces the
+# MSYS2 Win7-targeted libwinpthread-1.dll (which imports GetTickCount64).
+MINGW_W64_V=14.0.0
+MINGW_W64_URL="https://downloads.sourceforge.net/project/mingw-w64/mingw-w64/mingw-w64-release/mingw-w64-v$MINGW_W64_V.tar.bz2"
+MINGW_W64_SHA=6eaf921d9eb987d3820b364ea9775bc19b965ec81490b6fdd716526c28e1995c
