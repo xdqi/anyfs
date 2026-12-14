@@ -1,0 +1,439 @@
+name: sysroots
+
+# Builds prebuilt third-party dependency sysroots on Linux runners and
+# publishes them as per-target GitHub Releases:
+#   - wasm:    wasm-sysroot-linux.tar.xz                (scripts/build_wasm_sysroot.sh)
+#   - linux:   linux-sysroot-x86_64.tar.xz              (scripts/build_linux_sysroot.sh)
+#   - macos:   macos-sysroot-{arm64,x86_64}.tar.xz      (scripts/build_macos_sysroot.sh)
+#   - mingw32: mingw32-sysroot-i686.tar.xz              (scripts/build_mingw32_sysroot.sh)
+#
+# Consumers download and relocate these tarballs via scripts/fetch_sysroot.sh
+# using the default tag pins in scripts/lib/sysroot_tags.sh.
+#
+# Manual-dispatch only: cut a release deliberately when a recipe or version pin
+# moves. When target=all, targets whose default tag already exists are skipped
+# so bumping a single target's tag in sysroot_tags.sh only rebuilds that target.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Sysroot target to build and publish'
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - wasm
+          - linux
+          - macos
+          - mingw32
+      tag:
+        description: 'Optional release tag override (single target only; defaults to scripts/lib/sysroot_tags.sh)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  wasm:
+    name: wasm sysroot
+    if: ${{ inputs.target == 'wasm' || inputs.target == 'all' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout anyfs-reader
+        uses: actions/checkout@v7
+
+      - name: Resolve release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$INPUT_TARGET" == "all" && -n "$INPUT_TAG" ]]; then
+            echo "::error::tag override cannot be combined with target=all"
+            exit 1
+          fi
+          source scripts/lib/sysroot_tags.sh
+          TAG="${INPUT_TAG:-$WASM_SYSROOT_TAG}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "$INPUT_TARGET" == "all" ]]; then
+              echo "Release $TAG already exists — skipping wasm"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::Release $TAG already exists — bump WASM_SYSROOT_TAG or pass a new tag"
+              exit 1
+            fi
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install build dependencies
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config python3 pipx \
+            autoconf automake libtool autopoint gettext bison flex \
+            curl ca-certificates xz-utils git
+
+      - name: Install meson via pipx
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          pipx install meson
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Set up emsdk
+        if: steps.tag.outputs.skip != 'true'
+        uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 7.0.5
+
+      - name: Check out util-linux v2.42.4
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          git clone --depth 1 --branch v2.42.4 \
+            https://github.com/util-linux/util-linux "$RUNNER_TEMP/util-linux"
+          cd "$RUNNER_TEMP/util-linux"
+          ./autogen.sh
+
+      - name: Build wasm sysroot
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          SYSROOT="$PWD/out-sysroot" UL_SRC="$RUNNER_TEMP/util-linux" \
+            ./scripts/build_wasm_sysroot.sh
+          rm -f out-sysroot/lib/*.la
+
+      - name: Pack tarball
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          tar -C out-sysroot -cJf wasm-sysroot-linux.tar.xz .
+          ls -lh wasm-sysroot-linux.tar.xz
+
+      - name: Create release
+        if: steps.tag.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          gh release create "$TAG" wasm-sysroot-linux.tar.xz \
+            --target "$GITHUB_SHA" \
+            --latest=false \
+            --title "wasm sysroot $TAG" \
+            --notes "Prebuilt wasm sysroot (see scripts/lib/wasm_sysroot.manifest). Built by .github/workflows/sysroots.yml from scripts/build_wasm_sysroot.sh pins; fetch with scripts/fetch_sysroot.sh wasm."
+
+  linux:
+    name: linux sysroot
+    if: ${{ inputs.target == 'linux' || inputs.target == 'all' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout anyfs-reader
+        uses: actions/checkout@v7
+
+      - name: Resolve release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$INPUT_TARGET" == "all" && -n "$INPUT_TAG" ]]; then
+            echo "::error::tag override cannot be combined with target=all"
+            exit 1
+          fi
+          source scripts/lib/sysroot_tags.sh
+          TAG="${INPUT_TAG:-$LINUX_SYSROOT_TAG}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "$INPUT_TARGET" == "all" ]]; then
+              echo "Release $TAG already exists — skipping linux"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::Release $TAG already exists — bump LINUX_SYSROOT_TAG or pass a new tag"
+              exit 1
+            fi
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install build dependencies
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential meson ninja-build pkg-config python3 \
+            perl make curl ca-certificates xz-utils
+
+      - name: Cache zig
+        if: steps.tag.outputs.skip != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/zig-0.17.1
+          key: zig-0.17.1-x86_64-linux
+
+      - name: Install zig
+        if: steps.tag.outputs.skip != 'true'
+        run: ./scripts/fetch_zig.sh
+
+      - name: Build linux sysroot
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          SYSROOT="$PWD/out-sysroot" WORK="$RUNNER_TEMP/build-linux-sysroot" \
+            ./scripts/build_linux_sysroot.sh
+          rm -f out-sysroot/lib/*.la
+
+      - name: Pack tarball
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          tar -C out-sysroot -cJf linux-sysroot-x86_64.tar.xz .
+          ls -lh linux-sysroot-x86_64.tar.xz
+
+      - name: Create release
+        if: steps.tag.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          gh release create "$TAG" linux-sysroot-x86_64.tar.xz \
+            --target "$GITHUB_SHA" \
+            --latest=false \
+            --title "linux sysroot $TAG" \
+            --notes "Prebuilt static linux-amd64 sysroot (glibc 2.11 floor; see scripts/lib/linux_sysroot.manifest). Built by .github/workflows/sysroots.yml from scripts/build_linux_sysroot.sh pins; fetch with scripts/fetch_sysroot.sh linux."
+
+  macos-build:
+    name: macos sysroot (${{ matrix.arch }})
+    if: ${{ inputs.target == 'macos' || inputs.target == 'all' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    steps:
+      - name: Checkout anyfs-reader
+        uses: actions/checkout@v7
+
+      - name: Resolve release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$INPUT_TARGET" == "all" && -n "$INPUT_TAG" ]]; then
+            echo "::error::tag override cannot be combined with target=all"
+            exit 1
+          fi
+          source scripts/lib/sysroot_tags.sh
+          TAG="${INPUT_TAG:-$MACOS_SYSROOT_TAG}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "$INPUT_TARGET" == "all" ]]; then
+              echo "Release $TAG already exists — skipping macos-${{ matrix.arch }}"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::Release $TAG already exists — bump MACOS_SYSROOT_TAG or pass a new tag"
+              exit 1
+            fi
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install build dependencies
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential meson ninja-build pkg-config python3 \
+            perl make curl ca-certificates xz-utils llvm-20
+
+      - name: Cache zig
+        if: steps.tag.outputs.skip != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/zig-0.17.1
+          key: zig-0.17.1-x86_64-linux
+
+      - name: Install zig
+        if: steps.tag.outputs.skip != 'true'
+        run: ./scripts/fetch_zig.sh
+
+      - name: Build macOS sysroot (${{ matrix.arch }})
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          SYSROOT="$PWD/out-sysroot" WORK="$RUNNER_TEMP/build-macos-sysroot" \
+            ./scripts/build_macos_sysroot.sh --arch=${{ matrix.arch }}
+          rm -f out-sysroot/lib/*.la
+
+      - name: Pack tarball
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          tar -C out-sysroot -cJf "macos-sysroot-${{ matrix.arch }}.tar.xz" .
+          ls -lh "macos-sysroot-${{ matrix.arch }}.tar.xz"
+
+      - name: Upload tarball
+        if: steps.tag.outputs.skip != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-sysroot-${{ matrix.arch }}
+          path: macos-sysroot-${{ matrix.arch }}.tar.xz
+          if-no-files-found: error
+          retention-days: 1
+
+  macos-release:
+    name: macos sysroot release
+    needs: macos-build
+    if: ${{ (inputs.target == 'macos' || inputs.target == 'all') && needs.macos-build.result == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout anyfs-reader
+        uses: actions/checkout@v7
+
+      - name: Resolve release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          source scripts/lib/sysroot_tags.sh
+          TAG="${INPUT_TAG:-$MACOS_SYSROOT_TAG}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — skipping macos release"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download arm64 tarball
+        if: steps.tag.outputs.skip != 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-sysroot-arm64
+          path: dist
+
+      - name: Download x86_64 tarball
+        if: steps.tag.outputs.skip != 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-sysroot-x86_64
+          path: dist
+
+      - name: Create release
+        if: steps.tag.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          ls -lh dist/macos-sysroot-arm64.tar.xz dist/macos-sysroot-x86_64.tar.xz
+          gh release create "$TAG" \
+            dist/macos-sysroot-arm64.tar.xz \
+            dist/macos-sysroot-x86_64.tar.xz \
+            --target "$GITHUB_SHA" \
+            --latest=false \
+            --title "macos sysroot $TAG" \
+            --notes "Prebuilt static macOS arm64 + x86_64 sysroots (see scripts/lib/macos_sysroot.manifest). Built by .github/workflows/sysroots.yml from scripts/build_macos_sysroot.sh pins; fetch with scripts/fetch_sysroot.sh macos."
+
+  mingw32:
+    name: mingw32 XP overlay sysroot
+    if: ${{ inputs.target == 'mingw32' || inputs.target == 'all' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      MSYS_CROSS_REPO: https://msys.kosaka.moe/repo
+      MSYS_CROSS_PREFIX: /opt/msys2-cross
+    steps:
+      - name: Checkout anyfs-reader
+        uses: actions/checkout@v7
+
+      - name: Resolve release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$INPUT_TARGET" == "all" && -n "$INPUT_TAG" ]]; then
+            echo "::error::tag override cannot be combined with target=all"
+            exit 1
+          fi
+          source scripts/lib/sysroot_tags.sh
+          TAG="${INPUT_TAG:-$MINGW32_SYSROOT_TAG}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "$INPUT_TARGET" == "all" ]]; then
+              echo "Release $TAG already exists — skipping mingw32"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::Release $TAG already exists — bump MINGW32_SYSROOT_TAG or pass a new tag"
+              exit 1
+            fi
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install build dependencies
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential meson ninja-build pkg-config python3 \
+            perl make curl ca-certificates xz-utils fakeroot
+
+      - name: Install msys2-cross mingw32 base toolchain
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bootstrap.tar.xz" \
+            "${MSYS_CROSS_REPO}/bootstrap.tar.xz"
+          sudo mkdir -p /opt
+          sudo tar -xJf "$RUNNER_TEMP/bootstrap.tar.xz" -C /opt
+          sudo chown -R "$(id -u):$(id -g)" "${MSYS_CROSS_PREFIX}"
+          test -x "${MSYS_CROSS_PREFIX}/bin/msys-pacman"
+
+          "${MSYS_CROSS_PREFIX}/bin/msys-pacman" -Sy --noconfirm
+          "${MSYS_CROSS_PREFIX}/bin/msys-pacman" -S --noconfirm \
+            msys-cross-mingw32-binutils \
+            msys-cross-mingw32-gcc \
+            msys-cross-mingw32-pkgconf
+
+          "${MSYS_CROSS_PREFIX}/bin/msys-pacman" -S --noconfirm \
+            mingw-w64-i686-zlib \
+            mingw-w64-i686-bzip2 \
+            mingw-w64-i686-pcre2 \
+            mingw-w64-i686-gettext-runtime
+
+      - name: Build mingw32 XP overlay sysroot
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          ANYFS_TOOLCHAINS_MSYS2_CROSS="${MSYS_CROSS_PREFIX}" \
+            SYSROOT="$PWD/out-sysroot" \
+            WORK="$RUNNER_TEMP/build-mingw32-sysroot" \
+            ./scripts/build_mingw32_sysroot.sh
+          rm -f out-sysroot/lib/*.la
+          ./scripts/check_winxp_abi.sh out-sysroot/bin
+
+      - name: Pack tarball
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          tar -C out-sysroot -cJf mingw32-sysroot-i686.tar.xz .
+          ls -lh mingw32-sysroot-i686.tar.xz
+
+      - name: Create release
+        if: steps.tag.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          gh release create "$TAG" mingw32-sysroot-i686.tar.xz \
+            --target "$GITHUB_SHA" \
+            --latest=false \
+            --title "mingw32 XP overlay sysroot $TAG" \
+            --notes "Prebuilt Windows XP SP3 (NT 5.1) mingw32 overlay sysroot (winwrap, winpthreads, zstd, OpenSSL, curl, GLib; see scripts/lib/mingw32_sysroot.manifest). Built by .github/workflows/sysroots.yml from scripts/build_mingw32_sysroot.sh pins; fetch with scripts/fetch_sysroot.sh mingw32."
