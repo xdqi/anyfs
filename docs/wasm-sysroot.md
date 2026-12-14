@@ -1,45 +1,54 @@
-# wasm sysroot provisioning
+# Prebuilt sysroot provisioning
 
-The wasm build links against a sysroot of 17 prebuilt static libraries
-(glib/gio, pcre2, libffi, zlib, bzip2, zstd, blkid/uuid, a libresolv stub —
-see `scripts/lib/wasm_sysroot.manifest`). It is provisioned the same way as
-the mingw toolchain, with three roles:
+The `wasm`, `linux`, `macos`, and `mingw32` (Windows XP SP3 overlay) builds
+consume prebuilt dependency sysroots published as GitHub Release tarballs by
+`.github/workflows/sysroots.yml` and installed into
+`<repo>/.toolchain/<target>-sysroot/` via `scripts/fetch_sysroot.sh`.
 
-| Role | mingw analogue | wasm piece |
+For `wasm`, the sysroot holds 17 prebuilt static libraries (glib/gio, pcre2,
+libffi, zlib, bzip2, zstd, blkid/uuid, a libresolv stub — see
+`scripts/lib/wasm_sysroot.manifest`). All four prebuilt sysroots share the same
+three roles:
+
+| Role | mingw base analogue | Prebuilt sysroot piece |
 |---|---|---|
-| Recipe (how to build it from pinned sources) | PKGBUILD | `scripts/build_wasm_sysroot.sh` |
-| Prebuilt artifact (what consumers download) | `bootstrap.tar.xz` | `wasm-sysroot-linux.tar.xz` GitHub release asset, built by `.github/workflows/wasm-sysroot.yml` |
-| Installer / integrity check | pacman | `scripts/fetch_wasm_sysroot.sh` + manifest-completeness check |
+| Recipe (how to build it from pinned sources) | PKGBUILD | `scripts/build_<target>_sysroot.sh` |
+| Prebuilt artifact (what consumers download) | `bootstrap.tar.xz` | `<target>-sysroot-*.tar.xz` GitHub release asset, built by `.github/workflows/sysroots.yml` |
+| Installer / integrity check | pacman | `scripts/fetch_sysroot.sh` + manifest-completeness check + prefix relocation |
 
-`scripts/fetch_wasm_sysroot.sh` downloads the release tarball into
-`<repo>/.toolchain/wasm-sysroot/` (gitignored). It reuses an installation
-when its release tag matches and every library in the manifest is present.
-It checks the library list again after extraction. Changing a source pin
-only affects new builds until the updated sysroot is published and selected
-by `WASM_SYSROOT_TAG`. `scripts/lib/config.sh` auto-prefers that location when
-`paths.wasm_sysroot` is unset/empty; an explicit `build.user.toml` value
-always wins.
+`scripts/fetch_sysroot.sh <wasm|linux|macos|mingw32|all>` downloads the release
+tarball(s) into `<repo>/.toolchain/<target>-sysroot/` (gitignored;
+`scripts/fetch_wasm_sysroot.sh` is kept as a thin wrapper for `fetch_sysroot.sh
+wasm`). It reuses an installation when its `.release-tag` matches the default
+pin in `scripts/lib/sysroot_tags.sh` and every entry in the manifest is present.
+After extraction, it verifies the manifest and relocates build-time prefixes in
+`lib/pkgconfig/*.pc` and `bin/*-config`. `scripts/lib/config.sh` auto-prefers
+`.toolchain/<target>-sysroot/` whenever `paths.<target>_sysroot` is unset/empty;
+an explicit `build.user.toml` value or environment variable always wins.
 
 ## Per-target dependency provisioning
 
-| Target | Library dependencies come from |
-|---|---|
-| linux-amd64 | static sysroot built by `scripts/build_linux_sysroot.sh` |
-| macOS | per-architecture static sysroots built by `scripts/build_macos_sysroot.sh` |
-| mingw32 / mingw64 | msys.kosaka.moe pacman repo (msys2-cross packages) |
-| wasm | this tarball (`fetch_wasm_sysroot.sh`) |
+| Target | Library dependencies come from | Release tag / asset |
+|---|---|---|
+| `linux-amd64` | prebuilt static sysroot (`scripts/fetch_sysroot.sh linux` / `scripts/build_linux_sysroot.sh`) | `linux-sysroot-rN` / `linux-sysroot-x86_64.tar.xz` |
+| `macos` (`arm64` / `x86_64`) | prebuilt static sysroots (`scripts/fetch_sysroot.sh macos` / `scripts/build_macos_sysroot.sh`) | `macos-sysroot-rN` / `macos-sysroot-{arm64,x86_64}.tar.xz` |
+| `mingw64` (Win7+) | msys.kosaka.moe pacman repo (`msys2-cross` packages) | — |
+| `mingw32` (WinXP SP3) | msys.kosaka.moe base packages + prebuilt XP overlay (`scripts/fetch_sysroot.sh mingw32` / `scripts/build_mingw32_sysroot.sh`) | `mingw32-sysroot-rN` / `mingw32-sysroot-i686.tar.xz` |
+| `wasm` | prebuilt static sysroot (`scripts/fetch_sysroot.sh wasm` / `scripts/build_wasm_sysroot.sh`) | `wasm-sysroot-rN` / `wasm-sysroot-linux.tar.xz` |
 
 ## Version-bump procedure
 
 1. Edit the shared version pins (`*_V` / `*_URL` / `*_SHA`) in
-   `scripts/lib/sysroot_sources.sh` and update `scripts/lib/wasm_sysroot.manifest`.
-   For a GLib update, check both versioned patches in `scripts/lib/` and
-   `patches/sysroot/` against the new tarball and rename them to match `GLIB_V`.
-2. Dispatch `.github/workflows/wasm-sysroot.yml` with a new tag
-   (`wasm-sysroot-rN`). The workflow rebuilds from source — the recipe's
-   built-in manifest parity check is the acceptance gate — and publishes the
-   release.
-3. Bump the `WASM_SYSROOT_TAG` default in `scripts/fetch_wasm_sysroot.sh`.
+   `scripts/lib/sysroot_sources.sh` and update the affected
+   `scripts/lib/<target>_sysroot.manifest`. For a GLib update, check the
+   versioned patches in `scripts/lib/` and `patches/sysroot/` against the new
+   tarball and rename them to match `GLIB_V`.
+2. Dispatch `.github/workflows/sysroots.yml` with `target=<target>` (or `all`)
+   and a new tag (`<target>-sysroot-rN`). The workflow rebuilds from source —
+   each recipe's built-in manifest parity check (plus `check_winxp_abi.sh` for
+   `mingw32`) is the acceptance gate — and publishes the release.
+3. Bump the corresponding `*_SYSROOT_TAG` default in
+   `scripts/lib/sysroot_tags.sh`.
 
 ## The two excavated glib hacks
 

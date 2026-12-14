@@ -37,16 +37,25 @@ PY
     : "${ANYFS_PATHS_QEMU_SRC:=$pfx$deps/qemu}"
     : "${ANYFS_PATHS_UTIL_LINUX:=$pfx$deps/util-linux}"
     : "${ANYFS_PATHS_KSMBD_TOOLS:=$pfx$deps/ksmbd-tools}"
-    # Prefer a fetched sysroot (scripts/fetch_wasm_sysroot.sh) when nothing
-    # was configured; an explicit build.user.toml paths.wasm_sysroot arrives
-    # non-empty above and still wins.
+    # Prefer fetched prebuilt sysroots under .toolchain/<target>-sysroot/
+    # (scripts/fetch_sysroot.sh) when nothing was configured; an explicit
+    # build.user.toml paths.*_sysroot or env var arrives non-empty above and
+    # still wins.
     if [[ -z "${ANYFS_PATHS_WASM_SYSROOT:-}" && -d "$root/.toolchain/wasm-sysroot/lib" ]]; then
         ANYFS_PATHS_WASM_SYSROOT="$root/.toolchain/wasm-sysroot"
     fi
     : "${ANYFS_PATHS_WASM_SYSROOT:=$root/wasm-sysroot}"
     : "${ANYFS_TOOLCHAINS_EMSDK:=${EMSDK:-}}"
+    if [[ -z "${ANYFS_PATHS_LINUX_SYSROOT:-}" && -d "$root/.toolchain/linux-sysroot/lib" ]]; then
+        ANYFS_PATHS_LINUX_SYSROOT="$root/.toolchain/linux-sysroot"
+    fi
     : "${ANYFS_PATHS_LINUX_SYSROOT:=${XDG_CACHE_HOME:-$HOME/.cache}/anyfs-linux-sysroot/x86_64-linux-gnu.2.11}"
+    if [[ -z "${ANYFS_PATHS_MACOS_SYSROOT:-}" ]] && \
+       [[ -d "$root/.toolchain/macos-sysroot/arm64/lib" || -d "$root/.toolchain/macos-sysroot/x86_64/lib" ]]; then
+        ANYFS_PATHS_MACOS_SYSROOT="$root/.toolchain/macos-sysroot"
+    fi
     : "${ANYFS_PATHS_MACOS_SYSROOT:=${XDG_CACHE_HOME:-$HOME/.cache}/anyfs-macos-sysroot}"
+    : "${ANYFS_PATHS_MINGW32_SYSROOT:=$root/.toolchain/mingw32-sysroot}"
     : "${ANYFS_TOOLCHAINS_ZIG:=$HOME/zig-$ANYFS_TOOLCHAINS_ZIG_VERSION/zig}"
     # scripts/lib/zig-cc.sh finds zig through this link, so build trees these
     # scripts configured keep working when ninja or `meson test` runs them
@@ -62,6 +71,7 @@ PY
     export ANYFS_PATHS_LINUX_SRC ANYFS_PATHS_QEMU_SRC ANYFS_PATHS_UTIL_LINUX \
            ANYFS_PATHS_KSMBD_TOOLS ANYFS_PATHS_WASM_SYSROOT \
            ANYFS_TOOLCHAINS_EMSDK \
-           ANYFS_PATHS_LINUX_SYSROOT ANYFS_PATHS_MACOS_SYSROOT ANYFS_TOOLCHAINS_ZIG
+           ANYFS_PATHS_LINUX_SYSROOT ANYFS_PATHS_MACOS_SYSROOT \
+           ANYFS_PATHS_MINGW32_SYSROOT ANYFS_TOOLCHAINS_ZIG
 }
 anyfs_load_config

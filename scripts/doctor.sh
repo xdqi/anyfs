@@ -2,13 +2,19 @@
 # scripts/doctor.sh — validate the toolchain/deps before a build. Exit non-zero on any failure.
 set -uo pipefail
 _root="$(cd "$(dirname "$0")/.." && pwd)"
-# Capture env overrides before config.sh (which exports toml defaults, overwriting env vars).
+# Capture env overrides before config.sh.
 _pre_emsdk="${ANYFS_TOOLCHAINS_EMSDK:-}"
 _pre_wasm_sysroot="${ANYFS_PATHS_WASM_SYSROOT:-}"
+_pre_linux_sysroot="${ANYFS_PATHS_LINUX_SYSROOT:-}"
+_pre_macos_sysroot="${ANYFS_PATHS_MACOS_SYSROOT:-}"
+_pre_mingw32_sysroot="${ANYFS_PATHS_MINGW32_SYSROOT:-}"
 source "$(dirname "$0")/lib/config.sh"
 # Restore env override if caller set it explicitly before running doctor.
 [ -n "$_pre_emsdk" ] && ANYFS_TOOLCHAINS_EMSDK="$_pre_emsdk"
 [ -n "$_pre_wasm_sysroot" ] && ANYFS_PATHS_WASM_SYSROOT="$_pre_wasm_sysroot"
+[ -n "$_pre_linux_sysroot" ] && ANYFS_PATHS_LINUX_SYSROOT="$_pre_linux_sysroot"
+[ -n "$_pre_macos_sysroot" ] && ANYFS_PATHS_MACOS_SYSROOT="$_pre_macos_sysroot"
+[ -n "$_pre_mingw32_sysroot" ] && ANYFS_PATHS_MINGW32_SYSROOT="$_pre_mingw32_sysroot"
 fail=0
 ok()   { printf '  \033[32mok\033[0m   %s\n' "$1"; }
 bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fail=1; }
@@ -50,17 +56,49 @@ else
     bad "emsdk wasm-ld missing — set toolchains.emsdk in build.user.toml or EMSDK env"
 fi
 
-echo "== wasm sysroot (static libs for the wasm bundle; see scripts/lib/wasm_sysroot.manifest) =="
-_manifest="$_root/scripts/lib/wasm_sysroot.manifest"
-_missing=0
-while IFS= read -r lib; do
-    case "$lib" in ''|'#'*) continue ;; esac
-    if [ ! -f "$ANYFS_PATHS_WASM_SYSROOT/lib/$lib" ]; then
-        bad "missing $ANYFS_PATHS_WASM_SYSROOT/lib/$lib — run scripts/fetch_wasm_sysroot.sh (or scripts/build_wasm_sysroot.sh)"
-        _missing=1
-    fi
-done < "$_manifest"
-[ "$_missing" -eq 0 ] && ok "all manifest libs present in $ANYFS_PATHS_WASM_SYSROOT/lib"
+check_sysroot() {
+    local label="$1" dir="$2" manifest="$3" hint="$4"
+    echo "== $label =="
+    local missing=0 entry rel
+    while IFS= read -r entry; do
+        case "$entry" in ''|'#'*) continue ;; esac
+        if [[ "$entry" == */* ]]; then
+            rel="$entry"
+        else
+            rel="lib/$entry"
+        fi
+        if [ ! -f "$dir/$rel" ]; then
+            bad "missing $dir/$rel — $hint"
+            missing=1
+        fi
+    done < "$manifest"
+    [ "$missing" -eq 0 ] && ok "all manifest entries present in $dir"
+}
+
+check_sysroot "wasm sysroot (scripts/lib/wasm_sysroot.manifest)" \
+    "$ANYFS_PATHS_WASM_SYSROOT" \
+    "$_root/scripts/lib/wasm_sysroot.manifest" \
+    "run scripts/fetch_sysroot.sh wasm (or scripts/build_wasm_sysroot.sh)"
+
+check_sysroot "linux sysroot (scripts/lib/linux_sysroot.manifest)" \
+    "$ANYFS_PATHS_LINUX_SYSROOT" \
+    "$_root/scripts/lib/linux_sysroot.manifest" \
+    "run scripts/fetch_sysroot.sh linux (or scripts/build_linux_sysroot.sh)"
+
+check_sysroot "macos arm64 sysroot (scripts/lib/macos_sysroot.manifest)" \
+    "$ANYFS_PATHS_MACOS_SYSROOT/arm64" \
+    "$_root/scripts/lib/macos_sysroot.manifest" \
+    "run scripts/fetch_sysroot.sh macos --arch=arm64 (or scripts/build_macos_sysroot.sh)"
+
+check_sysroot "macos x86_64 sysroot (scripts/lib/macos_sysroot.manifest)" \
+    "$ANYFS_PATHS_MACOS_SYSROOT/x86_64" \
+    "$_root/scripts/lib/macos_sysroot.manifest" \
+    "run scripts/fetch_sysroot.sh macos --arch=x86_64 (or scripts/build_macos_sysroot.sh)"
+
+check_sysroot "mingw32 XP overlay sysroot (scripts/lib/mingw32_sysroot.manifest)" \
+    "$ANYFS_PATHS_MINGW32_SYSROOT" \
+    "$_root/scripts/lib/mingw32_sysroot.manifest" \
+    "run scripts/fetch_sysroot.sh mingw32 (or scripts/build_mingw32_sysroot.sh)"
 
 echo "== deps synced + at locked SHA =="
 if [ -d "$ANYFS_PATHS_LINUX_SRC/.git" ]; then

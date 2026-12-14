@@ -1,0 +1,19 @@
+# scripts/lib/mingw32_sysroot.manifest — Windows XP SP3 (NT 5.1) overlay libs
+# and DLLs installed under <mingw32_sysroot> by scripts/build_mingw32_sysroot.sh.
+# Entries with a slash are relative to <sysroot>/ (so both bin/*.dll and
+# lib/*.{a,dll.a} are checked by build_mingw32_sysroot.sh, fetch_sysroot.sh,
+# and doctor.sh).
+bin/libglib-2.0-0.dll
+bin/libgthread-2.0-0.dll
+bin/libwinpthread-1.dll
+lib/libcrypto.a
+lib/libcurl.a
+lib/libglib-2.0.dll.a
+lib/libgthread-2.0.dll.a
+lib/libpthread.a
+lib/libpthread.dll.a
+lib/libssl.a
+lib/libwinpthread.a
+lib/libwinpthread.dll.a
+lib/libwinwrap.a
+lib/libzstd.a

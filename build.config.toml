@@ -13,16 +13,23 @@ util_linux  = ""            # "" => <deps_root>/util-linux
 ksmbd_tools = ""            # "" => <deps_root>/ksmbd-tools
 # Sysroot holding wasm static libs (libblkid/libz/libbz2/libzstd/glib...)
 # produced by scripts/build_wasm_sysroot.sh. "" => .toolchain/wasm-sysroot/ when
-# fetched (scripts/fetch_wasm_sysroot.sh), else <repo>/wasm-sysroot
-wasm_sysroot= ""            # "" => <repo>/wasm-sysroot
+# fetched (scripts/fetch_sysroot.sh wasm), else <repo>/wasm-sysroot
+wasm_sysroot= ""            # "" => .toolchain/wasm-sysroot or <repo>/wasm-sysroot
 # Static dependency sysroot for linux-amd64 (zig cc, glibc 2.11 floor), built by
 # scripts/build_linux_sysroot.sh.
-# "" => ${XDG_CACHE_HOME:-~/.cache}/anyfs-linux-sysroot/x86_64-linux-gnu.2.11
+# "" => .toolchain/linux-sysroot/ when fetched (scripts/fetch_sysroot.sh linux),
+# else ${XDG_CACHE_HOME:-~/.cache}/anyfs-linux-sysroot/x86_64-linux-gnu.2.11
 linux_sysroot = ""
 # Static dependency sysroots for macOS, one per arch (<dir>/arm64, <dir>/x86_64),
 # built by scripts/build_macos_sysroot.sh with zig cc.
-# "" => ${XDG_CACHE_HOME:-~/.cache}/anyfs-macos-sysroot
+# "" => .toolchain/macos-sysroot/ when fetched (scripts/fetch_sysroot.sh macos),
+# else ${XDG_CACHE_HOME:-~/.cache}/anyfs-macos-sysroot
 macos_sysroot = ""
+# Windows XP SP3 (NT 5.1) overlay sysroot for mingw32 (winwrap, winpthreads,
+# zstd, OpenSSL, curl, GLib 2.90.2), built by scripts/build_mingw32_sysroot.sh
+# or fetched via scripts/fetch_sysroot.sh mingw32.
+# "" => .toolchain/mingw32-sysroot
+mingw32_sysroot = ""
 
 [toolchains]
 emsdk        = ""           # "" => discover via $EMSDK or `which emcc`
