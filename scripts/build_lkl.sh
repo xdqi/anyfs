@@ -195,6 +195,62 @@ build_one() {
         make_targets=("$OUT/tools/lkl/liblkl.a")
     fi
 
+    # tools/lkl compiles userspace objects without fixdep, so its .*.o.cmd
+    # files record raw absolute compiler header paths with no phony rules.
+    # After a toolchain upgrade (e.g. zig-0.16.0 -> zig-0.17.1 in a restored
+    # CI cache), make aborts with "No rule to make target '<old-header>'".
+    # Prune any stale userspace .o.cmd/.d/.o while preserving the kernel build
+    # (vmlinux and tools/lkl/lib/lkl.o).
+    if [[ -d "$OUT/tools/lkl" ]]; then
+        python3 - "$OUT/tools/lkl" <<'PY'
+import os
+import re
+import sys
+
+root = os.path.abspath(sys.argv[1])
+abs_path_re = re.compile(r"(?:^|\s)(/[^\s\\]+)")
+stale = []
+
+for dirpath, _, filenames in os.walk(root):
+    for fn in filenames:
+        if not (fn.startswith(".") and fn.endswith(".o.cmd")):
+            continue
+        p = os.path.join(dirpath, fn)
+        with open(p, "r", encoding="utf-8", errors="ignore") as f:
+            dep_lines = []
+            for line in f:
+                if line.startswith("cmd_"):
+                    break
+                if line.startswith("#"):
+                    continue
+                dep_lines.append(line)
+        dep_block = "".join(dep_lines)
+        colon = dep_block.find(": ")
+        if colon < 0:
+            continue
+        prereqs = dep_block[colon + 2:]
+        for m in abs_path_re.finditer(prereqs):
+            cand = os.path.normpath(m.group(1))
+            if cand == root or cand.startswith(root + os.sep):
+                continue
+            if not os.path.exists(cand):
+                stale.append((dirpath, fn))
+                break
+
+for dirpath, fn in stale:
+    obj = fn[1:-4]  # ".foo.o.cmd" -> "foo.o"
+    for name in (fn, f".{obj}.d", obj):
+        if name == "lkl.o":
+            continue
+        target = os.path.join(dirpath, name)
+        if os.path.exists(target):
+            os.remove(target)
+
+if stale:
+    print(f"  pruned {len(stale)} stale tools/lkl .o.cmd file(s) with missing header paths")
+PY
+    fi
+
     # build_one runs as `if ! build_one …`, where bash suspends `set -e`:
     # without the explicit return a failed make still reports success.
     env "${mingw_path_env[@]}" OUTPUT="$OUT" make -C "$LINUX_DIR/tools/lkl" -j"$JOBS" \

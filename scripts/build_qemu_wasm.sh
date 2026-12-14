@@ -60,12 +60,29 @@ done
 # argv frozen from the v11.0.0 reference build's config.status; on a QEMU
 # version bump, reconfigure once by hand and re-derive (meson introspect
 # --buildoptions / meson-logs/meson-log.txt records the effective -D options).
+WASM_PKG_CONFIG_LIBDIR="$EMSDK_DIR/upstream/emscripten/cache/sysroot/local/lib/pkgconfig:$EMSDK_DIR/upstream/emscripten/cache/sysroot/lib/pkgconfig"
+SRC_QEMU_VER=""
+[[ -f "$QEMU_ROOT/VERSION" ]] && SRC_QEMU_VER="$(tr -d '[:space:]' < "$QEMU_ROOT/VERSION")"
+SYSROOT_TAG=""
+[[ -f "$SYS/.release-tag" ]] && SYSROOT_TAG="$(tr -d '[:space:]' < "$SYS/.release-tag")"
+
 if [[ -f "$BLD/config-host.mak" ]] \
    && ! grep -qF -- "-I$SYS/include" "$BLD/config-meson.cross" 2>/dev/null; then
     echo "  $BLD was configured for a different wasm sysroot — recreating"
     rm -rf "$BLD"
 fi
+if [[ -n "$SRC_QEMU_VER" && -f "$BLD/config-host.mak" ]] \
+   && ! grep -qF "#define QEMU_VERSION \"$SRC_QEMU_VER\"" "$BLD/config-host.h" 2>/dev/null; then
+    echo "  $BLD was configured for a different QEMU version (want $SRC_QEMU_VER) — recreating"
+    rm -rf "$BLD"
+fi
+if [[ -n "$SYSROOT_TAG" && -f "$BLD/config-host.mak" ]] \
+   && [[ "$(cat "$BLD/.sysroot-tag" 2>/dev/null || true)" != "$SYSROOT_TAG" ]]; then
+    echo "  $BLD was configured for a different wasm sysroot release (want $SYSROOT_TAG) — recreating"
+    rm -rf "$BLD"
+fi
 if [[ ! -f "$BLD/config-host.mak" ]]; then
+    rm -rf "$BLD"
     mkdir -p "$BLD"
     # pkg-config env mirrors the reference build's config.status verbatim:
     # LIBDIR = emsdk's own sysroot pkgconfig dirs (REPLACES the host search
@@ -79,7 +96,7 @@ if [[ ! -f "$BLD/config-host.mak" ]]; then
         CC=emcc CXX=em++ AR=emar RANLIB=emranlib \
         CFLAGS="-DEMSCRIPTEN" \
         NM="$EMSDK_DIR/upstream/bin/llvm-nm" \
-        PKG_CONFIG_LIBDIR="$EMSDK_DIR/upstream/emscripten/cache/sysroot/local/lib/pkgconfig:$EMSDK_DIR/upstream/emscripten/cache/sysroot/lib/pkgconfig" \
+        PKG_CONFIG_LIBDIR="$WASM_PKG_CONFIG_LIBDIR" \
         PKG_CONFIG_PATH="$SYS/lib/pkgconfig" \
         "$QEMU_ROOT/configure" \
             --cpu=wasm32 --static --cross-prefix= \
@@ -97,12 +114,15 @@ if [[ ! -f "$BLD/config-host.mak" ]]; then
             --target-list= \
             --extra-cflags="-I$SYS/include" \
             --extra-ldflags="-L$SYS/lib")
+    [[ -n "$SYSROOT_TAG" ]] && printf '%s\n' "$SYSROOT_TAG" > "$BLD/.sysroot-tag"
 fi
 
 # ── Build exactly the archives build_anyfs_wasm.sh consumes ──────────
 ARCHIVES=(libblock.a libio.a libqom.a libauthz.a libcrypto.a
           libevent-loop-base.a libqemuutil.a)
-ninja -C "$BLD" -j "$JOBS" "${ARCHIVES[@]}"
+PKG_CONFIG_LIBDIR="$WASM_PKG_CONFIG_LIBDIR" \
+PKG_CONFIG_PATH="$SYS/lib/pkgconfig" \
+    ninja -C "$BLD" -j "$JOBS" "${ARCHIVES[@]}"
 
 for a in "${ARCHIVES[@]}"; do
     [[ -f "$BLD/$a" ]] || { echo "missing built archive: $BLD/$a" >&2; exit 1; }

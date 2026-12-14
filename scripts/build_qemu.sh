@@ -329,7 +329,9 @@ build_one() {
     if [[ "$target" == mingw* && -d "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin" ]]; then
         tool_path="$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin:$PATH"
     fi
+    local sysroot_dir=""
     if [[ "$target" == mingw32 ]]; then
+        sysroot_dir="$ANYFS_PATHS_MINGW32_SYSROOT"
         if [[ ! -f "$ANYFS_PATHS_MINGW32_SYSROOT/lib/pkgconfig/glib-2.0.pc" \
               || ! -f "$ANYFS_PATHS_MINGW32_SYSROOT/lib/libwinwrap.a" ]]; then
             echo "ERROR: no mingw32 XP overlay sysroot at $ANYFS_PATHS_MINGW32_SYSROOT — run scripts/build_mingw32_sysroot.sh or scripts/fetch_sysroot.sh mingw32" >&2
@@ -352,6 +354,7 @@ build_one() {
     if [[ "$target" == macos-* ]]; then
         local msys
         msys="$(macos_sysroot_for "$target")"
+        sysroot_dir="$msys"
         if [[ ! -f "$msys/lib/pkgconfig/glib-2.0.pc" ]]; then
             echo "ERROR: no macOS sysroot at $msys — run scripts/fetch_sysroot.sh macos or scripts/build_macos_sysroot.sh --arch=$(macos_arch_for "$target")" >&2
             return 1
@@ -371,6 +374,7 @@ build_one() {
         fi
     fi
     if [[ "$target" == linux-amd64 ]]; then
+        sysroot_dir="$ANYFS_PATHS_LINUX_SYSROOT"
         pkgcfg_env=(PKG_CONFIG="env PKG_CONFIG_LIBDIR=$ANYFS_PATHS_LINUX_SYSROOT/lib/pkgconfig pkg-config")
         if [[ ! -f "$ANYFS_PATHS_LINUX_SYSROOT/lib/pkgconfig/glib-2.0.pc" ]]; then
             echo "ERROR: no linux sysroot at $ANYFS_PATHS_LINUX_SYSROOT — run scripts/fetch_sysroot.sh linux or scripts/build_linux_sysroot.sh" >&2
@@ -384,6 +388,25 @@ build_one() {
             echo "  $builddir was configured for a different compiler or linux sysroot — recreating"
             rm -rf "$builddir"
         fi
+    fi
+
+    # A build directory restored from an older QEMU release (e.g. 11.0.0 ->
+    # 11.1.4) carries removed meson options in build.dat and fails on
+    # `meson --internal regenerate`. Recreate when VERSION or prebuilt sysroot
+    # tag changed.
+    local src_qemu_ver="" sysroot_tag=""
+    [[ -f "$QEMU_SRC/VERSION" ]] && src_qemu_ver="$(tr -d '[:space:]' < "$QEMU_SRC/VERSION")"
+    [[ -n "$sysroot_dir" && -f "$sysroot_dir/.release-tag" ]] \
+        && sysroot_tag="$(tr -d '[:space:]' < "$sysroot_dir/.release-tag")"
+    if [[ -n "$src_qemu_ver" && -f "$builddir/build.ninja" ]] \
+       && ! grep -qF "#define QEMU_VERSION \"$src_qemu_ver\"" "$builddir/config-host.h" 2>/dev/null; then
+        echo "  $builddir was configured for a different QEMU version (want $src_qemu_ver) — recreating"
+        rm -rf "$builddir"
+    fi
+    if [[ -n "$sysroot_tag" && -f "$builddir/build.ninja" ]] \
+       && [[ "$(cat "$builddir/.sysroot-tag" 2>/dev/null || true)" != "$sysroot_tag" ]]; then
+        echo "  $builddir was configured for a different sysroot release (want $sysroot_tag) — recreating"
+        rm -rf "$builddir"
     fi
 
     if [[ ! -f "$builddir/build.ninja" ]]; then
@@ -407,6 +430,7 @@ build_one() {
             "$builddir/pyvenv/bin/meson" configure "$builddir" \
                 -Db_pie=false -Dwerror=false || return 1
         fi
+        [[ -n "$sysroot_tag" ]] && printf '%s\n' "$sysroot_tag" > "$builddir/.sysroot-tag"
     fi
 
     # Build the static libs ---------------------------------------------------
