@@ -18,7 +18,7 @@
 # (not part of the default set) takes the fuse3 headers and a .tbd link stub
 # of /usr/local/lib/libfuse3.4.dylib from the pinned macFUSE release and
 # writes fuse3.pc; build_anyfs.sh then builds anyfs-fuse. Reading the .dmg
-# (HFS+) needs the Linux anyfs addon (ANYFS_LINUX_ADDON, default
+# (APFS) needs the Linux anyfs addon (ANYFS_LINUX_ADDON, default
 # ts/packages/anyfs-native/build/Release/anyfs_native.node), plus bsdtar,
 # cpio and llvm-readtapi. Running anyfs-fuse needs macFUSE installed.
 #
@@ -217,6 +217,17 @@ build_glib() {
         -Dsysprof=disabled -Dintrospection=disabled -Ddtrace=disabled \
         -Dnls=disabled -Dtests=false -Dman-pages=disabled -Ddocumentation=false \
         -Dglib_debug=disabled
+    # Zig 0.17.1 bundles the macOS 27.0 SDK, whose flat libSystem.tbd exports
+    # pipe2 (introduced in macOS 27.0). GLib probes pipe2 with a headerless
+    # cc.has_function('pipe2') link test (bypassing -Werror=unguarded-availability)
+    # and then fails to compile glib-unixprivate.h against our 11.0 / 10.13
+    # deployment targets. Drop the define (config.h is written once at setup)
+    # and assert it was present so a future glib/SDK change fails loudly.
+    grep -q '#define HAVE_PIPE2 1' _build/config.h || {
+        echo "HAVE_PIPE2 not in _build/config.h — glib or zig SDK changed; revisit this edit" >&2
+        exit 1
+    }
+    sed -i '/#define HAVE_PIPE2 1/d' _build/config.h
     meson compile -C _build -j "$JOBS"
     meson install -C _build --no-rebuild
 }
@@ -235,6 +246,7 @@ build_blkid() {
     echo "=== util-linux $UL_V (libblkid) ==="
     fetch "$UL_URL" "$UL_SHA" "$WORK/util-linux-$UL_V.tar.xz"
     unpack "$WORK/util-linux-$UL_V.tar.xz" "util-linux-$UL_V"
+    apply_patch "$WORK/util-linux-$UL_V" "util-linux-$UL_V-procfs-uint64.patch"
     rm -rf "$WORK/util-linux-build"
     mkdir -p "$WORK/util-linux-build"
     cd "$WORK/util-linux-build"
@@ -334,7 +346,8 @@ build_macfuse() {
     local d="$WORK/macfuse-$MACFUSE_V"
     rm -rf "$d"
     mkdir -p "$d/xar" "$d/payload"
-    node "$SCRIPT_DIR/macho/extract_from_image.mjs" --addon "$addon" \
+    # macFUSE 5.5+ ships a GPT-partitioned APFS volume (disk0/p1) in its .dmg.
+    node "$SCRIPT_DIR/macho/extract_from_image.mjs" --addon "$addon" --part 1 \
         "$WORK/macfuse-$MACFUSE_V.dmg" "$d" "Extras/macFUSE $MACFUSE_V.pkg"
     bsdtar -xf "$d/macFUSE $MACFUSE_V.pkg" -C "$d/xar"
     gzip -dc "$d/xar/Core.pkg/PayloadCore.pkg/Payload" | (cd "$d/payload" && cpio -idm --quiet)

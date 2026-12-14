@@ -135,7 +135,7 @@ scripts/package_macos.sh --arch=$ARCH        # build/macos/anyfs-reader-<ver>-ma
 
 Host tools:
 
-- zig 0.16.0;
+- zig 0.17.1;
 - LLVM 19 or 20: `llvm-nm`, `llvm-otool`, `llvm-objdump`, `llvm-objcopy`, `llvm-lipo`,
   `llvm-readtapi`, `ld.lld`, `clang`;
 - **LLVM 19's `ld64.lld`** (Debian/Ubuntu package `lld-19`) for the kernel conversion.

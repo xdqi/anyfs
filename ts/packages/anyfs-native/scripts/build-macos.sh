@@ -34,6 +34,8 @@ SRC=$PWD
 REPO_ROOT="$(cd ../../.. && pwd)"
 # shellcheck source=../../../../scripts/lib/config.sh
 source "$REPO_ROOT/scripts/lib/config.sh"
+# shellcheck source=../../../../scripts/macho/macos_target.sh
+source "$REPO_ROOT/scripts/macho/macos_target.sh"
 
 arch=""
 for a in "$@"; do
@@ -100,7 +102,8 @@ INCS=(
 )
 DEFS=(-DBUILDING_NODE_EXTENSION -DNAPI_DISABLE_CPP_EXCEPTIONS -D_FILE_OFFSET_BITS=64)
 
-echo ">>> anyfs_native.node for macOS $arch (Electron $ELECTRON_TARGET headers)"
+echo ">>> anyfs_native.node for macOS $arch (Electron $ELECTRON_TARGET headers, macOS $MACOS_ADDON_MIN)"
+export ANYFS_MACOS_MIN="$MACOS_ADDON_MIN"
 "$CXX" -c src/binding.cc -o "$OUT/binding.o" -std=c++17 -O2 -fvisibility=hidden \
     -fvisibility-inlines-hidden "${INCS[@]}" "${DEFS[@]}"
 "$CC" -c ../../native/anyfs_ts.c -o "$OUT/anyfs_ts.o" -O2 -fvisibility=hidden \
@@ -122,7 +125,7 @@ cp "$LKL_MACHO/liblkl-kernel.dylib" "$OUT/liblkl-kernel.dylib"
     -Wl,-force_load,"$QEMU_BLD/libblock.a" "${QEMU_LIBS[@]/#/$QEMU_BLD/}" \
     "${sys_libs[@]}" -lbz2 -lm
 
-"$REPO_ROOT/scripts/macho/check_macho.sh" --arch="$arch" \
+"$REPO_ROOT/scripts/macho/check_macho.sh" --arch="$arch" --min="$MACOS_ADDON_MIN" \
     --dylib=@rpath/liblkl-kernel.dylib --rpath=@loader_path \
     --allow-undefined='^_(napi|node_api)_' "$OUT/anyfs_native.node"
 "$REPO_ROOT/scripts/macho/check_macho.sh" --arch="$arch" "$OUT/liblkl-kernel.dylib"

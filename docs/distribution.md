@@ -4,10 +4,10 @@
 
 | Platform | Arch          | Toolchain                                                              |
 | -------- | ------------- | ---------------------------------------------------------------------- |
-| Linux    | amd64         | `zig cc` 0.16.0, target `x86_64-linux-gnu.2.11` (glibc ≥ 2.11, x86-64 baseline); LKL kernel half on the host `gcc` |
+| Linux    | amd64         | `zig cc` 0.17.1, target `x86_64-linux-gnu.2.11` (glibc ≥ 2.11, x86-64 baseline); LKL kernel half on the host `gcc` |
 | Windows  | i386 (Win32)  | `i686-w64-mingw32-` cross (MSYS2 headers/libs + binutils-2.46 patches) |
 | Windows  | x86_64 (Win64)| `x86_64-w64-mingw32-` cross (MSYS2 headers/libs + binutils-2.46 patches)|
-| macOS    | arm64, x86_64 | `zig cc` 0.16.0, `aarch64-macos.11.0` / `x86_64-macos.10.13`; LKL kernel = the ELF kernel converted to `liblkl-kernel.dylib` (see [macos.md](macos.md)) |
+| macOS    | arm64, x86_64 | `zig cc` 0.17.1, `aarch64-macos.11.0` / `x86_64-macos.10.13`; LKL kernel = the ELF kernel converted to `liblkl-kernel.dylib` (see [macos.md](macos.md)) |
 
 The mingw targets need the patched binutils-2.46 (LKL weak-symbol fixes) installed
 into `$BINUTILS_DIR` (default `$HOME/binutils-gdb/build-combined/install/bin`). The

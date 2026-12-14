@@ -72,22 +72,22 @@ URING_SHA=8d052f2622dcb3678cbaee5ff582a87572672a6c0a56533cdda5b65cb636120a
 FUSE_V=3.18.3
 FUSE_URL="https://github.com/libfuse/libfuse/releases/download/fuse-$FUSE_V/fuse-$FUSE_V.tar.gz"
 FUSE_SHA=bcd19582c5e30f7fe45dd86a5540e998590aa01903afc7ebcbeea6c8ac5421ee
-OPENSSL_V=3.5.9
+OPENSSL_V=3.5.10
 OPENSSL_URL="https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_V/openssl-$OPENSSL_V.tar.gz"
-OPENSSL_SHA=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
-CURL_V=8.22.0
+OPENSSL_SHA=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+CURL_V=8.24.0
 CURL_URL="https://curl.se/download/curl-$CURL_V.tar.xz"
-CURL_SHA=f7ef3ae8a22e521f289803fe93543eb64c329b58aa73a9e224dfd915a2a5f4f7
+CURL_SHA=fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
 
 # ── macos sysroot only ───────────────────────────────────────────────────
 # libSystem has no iconv (it is /usr/lib/libiconv.2.dylib, which zig ships no
 # stub for); GLib needs one.
-ICONV_V=1.18
+ICONV_V=1.19.1
 ICONV_URL="https://ftp.gnu.org/pub/gnu/libiconv/libiconv-$ICONV_V.tar.gz"
 ICONV_MIRROR="https://mirrors.kernel.org/gnu/libiconv/libiconv-$ICONV_V.tar.gz"
-ICONV_SHA=3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8
+ICONV_SHA=9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab
 # macFUSE: only its libfuse3 headers and a link stub of libfuse3 are taken
 # (build_macos_sysroot.sh --only=macfuse); users install macFUSE themselves.
-MACFUSE_V=5.4.0
+MACFUSE_V=5.5.0
 MACFUSE_URL="https://github.com/macfuse/macfuse/releases/download/macfuse-$MACFUSE_V/macfuse-$MACFUSE_V.dmg"
-MACFUSE_SHA=861814f0ac7fa8f6547ea40cdd49a36ac84bcc7d34f38a1fa74e8cf68b0401c5
+MACFUSE_SHA=92c21ef2db4199bcf5bddc8e6efb57b23ecb9715f74ab38cba2c77ab226d3830

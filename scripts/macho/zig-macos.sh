@@ -26,6 +26,6 @@ case $mode in
 cc | c++) ;;
 *) echo "zig-macos.sh: run through <arch>-macos-cc or <arch>-macos-c++, not $name" >&2; exit 1 ;;
 esac
-ANYFS_ZIG_TARGET="$(macos_zig_target "$arch")" || exit 1
+ANYFS_ZIG_TARGET="$(macos_zig_target "$arch" "${ANYFS_MACOS_MIN:-}")" || exit 1
 export ANYFS_ZIG_TARGET
 exec "$here/../lib/zig-cc.sh" "$mode" -Werror=unguarded-availability "$@"

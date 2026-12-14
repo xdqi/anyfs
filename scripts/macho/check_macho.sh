@@ -1,8 +1,8 @@
 #!/bin/bash
 # Gate for the macOS build outputs, run on Linux.
 #
-# Usage: check_macho.sh --arch=arm64|x86_64 [--dylib=NAME]... [--rpath=PATH]...
-#                       [--allow-undefined=REGEX] FILE...
+# Usage: check_macho.sh --arch=arm64|x86_64 [--min=VER] [--dylib=NAME]...
+#                       [--rpath=PATH]... [--allow-undefined=REGEX] FILE...
 #
 # FILE is a static archive or a linked image (executable, dylib, .node
 # bundle). Every Mach-O object in it must be for ARCH and built for ARCH's
@@ -36,11 +36,12 @@ OBJDUMP="${OBJDUMP:-$(llvm_tool llvm-objdump)}" || exit 1
 
 die() { echo "check_macho: $*" >&2; exit 1; }
 
-arch="" dylibs=() rpaths=() allow_undef=""
+arch="" min_override="" dylibs=() rpaths=() allow_undef=""
 files=()
 for a in "$@"; do
     case "$a" in
         --arch=*)            arch="${a#--arch=}" ;;
+        --min=*)             min_override="${a#--min=}" ;;
         --dylib=*)           dylibs+=("${a#--dylib=}") ;;
         --rpath=*)           rpaths+=("${a#--rpath=}") ;;
         --allow-undefined=*) allow_undef="${a#--allow-undefined=}" ;;
@@ -55,7 +56,7 @@ case "$arch" in
     x86_64) cputype=X86_64 ;;
     *)      die "--arch=arm64|x86_64 is required" ;;
 esac
-min="$(macos_min "$arch")"
+min="${min_override:-$(macos_min "$arch")}"
 for t in "$NM" "$OTOOL" "$OBJDUMP"; do
     command -v "$t" >/dev/null || die "$t not found"
 done

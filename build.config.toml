@@ -33,8 +33,8 @@ wasm_ld      = ""
 # zig builds every linux-amd64 and macOS artifact (scripts/lib/zig-cc.sh). "" =>
 # $HOME/zig-<zig_version>/zig, where scripts/fetch_zig.sh installs it.
 zig          = ""
-zig_version  = "0.16.0"
-zig_sha256   = "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00"
+zig_version  = "0.17.1"
+zig_sha256   = "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"
 # Native binutils for the LKL kernel link (bypasses the stale tools/lkl/bin 2.25.1).
 binutils_native = "/usr/bin"        # system binutils (>= 2.30); PE patch not needed for ELF
 

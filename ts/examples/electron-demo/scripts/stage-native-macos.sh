@@ -32,6 +32,8 @@ repo_root="$(cd "$ts_root/.." && pwd)"
 src="${3:-${ANYFS_NATIVE_DIR:-$ts_root/packages/anyfs-native/build-macos-$arch}}"
 # shellcheck source=../../../../scripts/macho/llvm_tools.sh
 source "$repo_root/scripts/macho/llvm_tools.sh"
+# shellcheck source=../../../../scripts/macho/macos_target.sh
+source "$repo_root/scripts/macho/macos_target.sh"
 objdump="$(llvm_tool llvm-objdump)"
 
 case "$arch" in
@@ -69,7 +71,7 @@ native_dir="$app/Contents/Resources/native"
 mkdir -p "$native_dir"
 cp -- "$src/anyfs_native.node" "$src/liblkl-kernel.dylib" "$native_dir/"
 
-"$repo_root/scripts/macho/check_macho.sh" --arch="$arch" \
+"$repo_root/scripts/macho/check_macho.sh" --arch="$arch" --min="$MACOS_ADDON_MIN" \
     --dylib=@rpath/liblkl-kernel.dylib --rpath=@loader_path \
     --allow-undefined='^_(napi|node_api)_' "$native_dir/anyfs_native.node"
 "$repo_root/scripts/macho/check_macho.sh" --arch="$arch" "$native_dir/liblkl-kernel.dylib"
