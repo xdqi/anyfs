@@ -623,6 +623,29 @@ function installAnyfsNativeIpc() {
     );
 }
 
+// Playwright injects `-r loader.js` only when launching unpackaged Electron
+// binaries. For packaged builds (`executablePath` set), `app.whenReady()`
+// fires before Playwright attaches CDP, so `createWindow()`'s initial
+// `anyfs://` navigation (COOP/COEP cross-process swap) can race with
+// `Page.getFrameTree` / `Page.enable`, dropping `Page.frameNavigated` and
+// hanging `electron.launch()`. When `launchPackaged` sets
+// `ANYFS_E2E_WAIT_PLAYWRIGHT=1`, mirror `loader.js`'s `__playwright_run()`
+// gate so `createWindow()` waits until Playwright's `app.initialize()` runs
+// after `Target.setAutoAttach` is live.
+let playwrightReadyGate: Promise<void> | null = null;
+if (
+    process.env.ANYFS_E2E_WAIT_PLAYWRIGHT === '1' &&
+    typeof (globalThis as { __playwright_run?: unknown }).__playwright_run !== 'function'
+) {
+    let release!: () => void;
+    playwrightReadyGate = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    (globalThis as { __playwright_run?: () => void }).__playwright_run = () => {
+        release();
+    };
+}
+
 void app.whenReady().then(async () => {
     // Headless smoke path: list drives, write a report, exit non-zero on
     // failure. Lets CI/devs confirm the drivelist binding loads and
@@ -685,6 +708,7 @@ void app.whenReady().then(async () => {
     installDialogIpc();
     installDrivesIpc();
     installAnyfsNativeIpc();
+    if (playwrightReadyGate) await playwrightReadyGate;
     createWindow();
 
     app.on('activate', () => {

@@ -2,12 +2,13 @@ import { _electron, type ElectronApplication } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { basename } from 'node:path';
 
-// Launch a packaged app for Playwright. On windows-2025, electron.launch has
-// timed out with the app already running and CDP connected (electron run
-// 37937273260's GUI smoke, first attempt; 37955347237's device spec). A
-// launch timeout fails the test even when caught, so the retry is
-// packaged.config.ts's `retries` (reported as flaky); this only bounds the
-// launch, prints what was running and kills a stray app first.
+// Launch a packaged app for Playwright. Playwright only injects its
+// `-r loader.js` startup gate when launching unpackaged Electron binaries, so
+// without `ANYFS_E2E_WAIT_PLAYWRIGHT=1` the packaged app opens its COOP/COEP
+// window before `Target.setAutoAttach` is active and can race `Page.getFrameTree`
+// (dropping `Page.frameNavigated` and hanging `electron.launch()`). That gate
+// is mirrored in `electron-demo/src/main.ts`. This wrapper also bounds the
+// launch timeout, prints running processes on failure, and kills any stray app.
 export async function launchPackaged(
     exe: string,
     env: Record<string, string>,
@@ -17,7 +18,7 @@ export async function launchPackaged(
         return await _electron.launch({
             executablePath: exe,
             args: process.platform === 'linux' ? ['--no-sandbox'] : [],
-            env,
+            env: { ...env, ANYFS_E2E_WAIT_PLAYWRIGHT: '1' },
             timeout,
         });
     } catch (e) {
