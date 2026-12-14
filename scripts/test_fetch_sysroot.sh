@@ -32,6 +32,7 @@ includedir=/runner/work/fake/out-sysroot/include
 Name: mock
 Version: 1.0
 Libs: -L${libdir} -lmock
+Libs.private: -F/runner/work/fake/scripts/macho/sdk-stubs/Frameworks -L/runner/work/fake/out-sysroot/lib
 Cflags: -I${includedir}
 EOF
     cat > "$stage/bin/mock-config" <<'EOF'
@@ -57,6 +58,7 @@ DEST_M32="$TMP/out-mingw32"
 grep -qx "mingw32-sysroot-r1" "$DEST_M32/.release-tag"
 grep -q "^prefix=$DEST_M32$" "$DEST_M32/lib/pkgconfig/mock.pc"
 grep -q "^libdir=$DEST_M32/lib$" "$DEST_M32/lib/pkgconfig/mock.pc"
+grep -q -- "-F$REPO_ROOT/scripts/macho/sdk-stubs/Frameworks" "$DEST_M32/lib/pkgconfig/mock.pc"
 ! grep -q "/runner/work/fake" "$DEST_M32/lib/pkgconfig/mock.pc"
 grep -q "prefix=$DEST_M32" "$DEST_M32/bin/mock-config"
 test -f "$DEST_M32/bin/libwinpthread-1.dll"

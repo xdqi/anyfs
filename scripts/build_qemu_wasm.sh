@@ -60,6 +60,11 @@ done
 # argv frozen from the v11.0.0 reference build's config.status; on a QEMU
 # version bump, reconfigure once by hand and re-derive (meson introspect
 # --buildoptions / meson-logs/meson-log.txt records the effective -D options).
+if [[ -f "$BLD/config-host.mak" ]] \
+   && ! grep -qF -- "-I$SYS/include" "$BLD/config-meson.cross" 2>/dev/null; then
+    echo "  $BLD was configured for a different wasm sysroot — recreating"
+    rm -rf "$BLD"
+fi
 if [[ ! -f "$BLD/config-host.mak" ]]; then
     mkdir -p "$BLD"
     # pkg-config env mirrors the reference build's config.status verbatim:

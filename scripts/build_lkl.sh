@@ -207,7 +207,8 @@ build_one() {
         local lkl_cc="${CROSS}gcc"
         [[ -x "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/${CROSS}gcc" ]] \
             && lkl_cc="$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/${CROSS}gcc"
-        if [[ ! -f "$lkl_dll" || "$OUT/tools/lkl/liblkl.a" -nt "$lkl_dll" || "$winwrap_a" -nt "$lkl_dll" ]]; then
+        if [[ ! -f "$lkl_dll" || "$OUT/tools/lkl/liblkl.a" -nt "$lkl_dll" || "$winwrap_a" -nt "$lkl_dll" ]] \
+           || ! "$SCRIPT_DIR/check_winxp_abi.sh" "$lkl_dll" >/dev/null 2>&1; then
             echo "  LINK $lkl_dll (Windows XP SP3 + libwinwrap.a)"
             mkdir -p "$(dirname "$lkl_dll")"
             "$lkl_cc" -shared -static-libgcc \

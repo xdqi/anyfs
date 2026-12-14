@@ -106,13 +106,16 @@ check_manifest() {
 
 relocate_prefix() {
     local dir="$1"
-    python3 - "$dir" <<'PY'
+    python3 - "$dir" "$ROOT" <<'PY'
 import glob
 import os
 import re
 import sys
 
 dest = os.path.abspath(sys.argv[1])
+repo_root = os.path.abspath(sys.argv[2])
+sdk_stubs_re = re.compile(r"-F[^\s'\"]+/scripts/macho/sdk-stubs/Frameworks")
+sdk_stubs_replacement = f"-F{repo_root}/scripts/macho/sdk-stubs/Frameworks"
 pc_count = 0
 cfg_count = 0
 discovered_prefixes = set()
@@ -123,18 +126,18 @@ for pc in sorted(glob.glob(os.path.join(dest, "lib", "pkgconfig", "*.pc"))):
     with open(pc, "r", encoding="utf-8", errors="surrogateescape") as f:
         text = f.read()
     m = re.search(r"^prefix=(.+)$", text, re.MULTILINE)
-    if not m:
-        continue
-    old_prefix = m.group(1).strip()
-    if not old_prefix:
-        continue
-    discovered_prefixes.add(old_prefix)
-    if old_prefix != dest:
-        new_text = text.replace(old_prefix, dest)
-        if new_text != text:
-            with open(pc, "w", encoding="utf-8", errors="surrogateescape") as f:
-                f.write(new_text)
-    pc_count += 1
+    old_prefix = m.group(1).strip() if m else ""
+    new_text = text
+    if old_prefix:
+        discovered_prefixes.add(old_prefix)
+        if old_prefix != dest:
+            new_text = new_text.replace(old_prefix, dest)
+    new_text = sdk_stubs_re.sub(sdk_stubs_replacement, new_text)
+    if new_text != text:
+        with open(pc, "w", encoding="utf-8", errors="surrogateescape") as f:
+            f.write(new_text)
+    if old_prefix:
+        pc_count += 1
 
 for cfg in sorted(glob.glob(os.path.join(dest, "bin", "*-config"))):
     if not os.path.isfile(cfg):
@@ -154,6 +157,7 @@ for cfg in sorted(glob.glob(os.path.join(dest, "bin", "*-config"))):
     for old_prefix in sorted(old_prefixes, key=len, reverse=True):
         if old_prefix and old_prefix != dest:
             new_text = new_text.replace(old_prefix, dest)
+    new_text = sdk_stubs_re.sub(sdk_stubs_replacement, new_text)
     if new_text != text:
         with open(cfg, "w", encoding="utf-8", errors="surrogateescape") as f:
             f.write(new_text)

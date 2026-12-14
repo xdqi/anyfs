@@ -336,11 +336,14 @@ build_one() {
             return 1
         fi
         pkgcfg_env=(PATH="$tool_path" PKG_CONFIG="$SCRIPT_DIR/lib/mingw32-pkg-config.sh")
-        # A tree configured without the XP overlay pkg-config wrapper can't
-        # switch in place.
+        # A tree configured for a different pkg-config wrapper, XP overlay
+        # sysroot, or msys2-cross prefix can't switch in place (e.g. a CI
+        # cache restored across a sysroot path migration).
         if [[ -f "$builddir/build.ninja" ]] \
-           && ! grep -qF "$SCRIPT_DIR/lib/mingw32-pkg-config.sh" "$builddir/config-meson.cross" 2>/dev/null; then
-            echo "  $builddir was not configured with mingw32-pkg-config.sh — recreating"
+           && { ! grep -qF "$SCRIPT_DIR/lib/mingw32-pkg-config.sh" "$builddir/config-meson.cross" 2>/dev/null \
+                || ! grep -qF -- "-I$ANYFS_PATHS_MINGW32_SYSROOT/include" "$builddir/config-meson.cross" 2>/dev/null \
+                || ! grep -qF -- "-I$ANYFS_TOOLCHAINS_MSYS2_CROSS/mingw32/include" "$builddir/config-meson.cross" 2>/dev/null; }; then
+            echo "  $builddir was configured for a different mingw32 sysroot/toolchain — recreating"
             rm -rf "$builddir"
         fi
     elif [[ "$target" == mingw64 ]]; then
@@ -350,7 +353,7 @@ build_one() {
         local msys
         msys="$(macos_sysroot_for "$target")"
         if [[ ! -f "$msys/lib/pkgconfig/glib-2.0.pc" ]]; then
-            echo "ERROR: no macOS sysroot at $msys — run scripts/build_macos_sysroot.sh --arch=$(macos_arch_for "$target")" >&2
+            echo "ERROR: no macOS sysroot at $msys — run scripts/fetch_sysroot.sh macos or scripts/build_macos_sysroot.sh --arch=$(macos_arch_for "$target")" >&2
             return 1
         fi
         local nm strip
@@ -358,17 +361,27 @@ build_one() {
         pkgcfg_env=(PKG_CONFIG="env PKG_CONFIG_LIBDIR=$msys/lib/pkgconfig pkg-config"
                     AR="$SCRIPT_DIR/macho/macos-ar" RANLIB="$SCRIPT_DIR/macho/macos-ranlib"
                     NM="$nm" STRIP="$strip")
+        # A tree configured against a different sysroot path (e.g. a CI cache
+        # restored after switching from ~/.cache to .toolchain/macos-sysroot)
+        # can't switch in place.
+        if [[ -f "$builddir/build.ninja" ]] \
+           && ! grep -qF -- "-I$msys/include" "$builddir/config-meson.cross" 2>/dev/null; then
+            echo "  $builddir was configured for a different macOS sysroot — recreating"
+            rm -rf "$builddir"
+        fi
     fi
     if [[ "$target" == linux-amd64 ]]; then
         pkgcfg_env=(PKG_CONFIG="env PKG_CONFIG_LIBDIR=$ANYFS_PATHS_LINUX_SYSROOT/lib/pkgconfig pkg-config")
         if [[ ! -f "$ANYFS_PATHS_LINUX_SYSROOT/lib/pkgconfig/glib-2.0.pc" ]]; then
-            echo "ERROR: no linux sysroot at $ANYFS_PATHS_LINUX_SYSROOT — run scripts/build_linux_sysroot.sh" >&2
+            echo "ERROR: no linux sysroot at $ANYFS_PATHS_LINUX_SYSROOT — run scripts/fetch_sysroot.sh linux or scripts/build_linux_sysroot.sh" >&2
             return 1
         fi
-        # A tree configured with another compiler can't switch in place.
-        if [[ -f "$builddir/build.ninja" && -z "$CC_OVERRIDE" ]] \
-           && ! grep -qF "$SCRIPT_DIR/lib/zig-cc" "$builddir/config-meson.cross" 2>/dev/null; then
-            echo "  $builddir was not configured with zig-cc — recreating"
+        # A tree configured with another compiler or sysroot path can't switch
+        # in place.
+        if [[ -f "$builddir/build.ninja" ]] \
+           && { { [[ -z "$CC_OVERRIDE" ]] && ! grep -qF "$SCRIPT_DIR/lib/zig-cc" "$builddir/config-meson.cross" 2>/dev/null; } \
+                || ! grep -qF -- "-I$ANYFS_PATHS_LINUX_SYSROOT/include" "$builddir/config-meson.cross" 2>/dev/null; }; then
+            echo "  $builddir was configured for a different compiler or linux sysroot — recreating"
             rm -rf "$builddir"
         fi
     fi
