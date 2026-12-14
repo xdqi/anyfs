@@ -52,7 +52,7 @@ jobs:
       - name: Farm disabled — TS_OAUTH_SECRET not configured
         if: ${{ env.FARM_SECRET_SET == 'false' }}
         run: echo "TS_OAUTH_SECRET is not set; skipping farm worker (build compiles locally)."
-      - uses: xdqi/sccache-dist-action@v0.0.10
+      - uses: xdqi/sccache-dist-action@v0.0.11
         if: ${{ env.FARM_SECRET_SET == 'true' }}
         with:
           mode: worker
@@ -104,7 +104,7 @@ jobs:
         with:
           path: lkl-linux-amd64
           # -zig-: trees from the host-gcc toolchain must not be restored.
-          key: lkl-linux-amd64-zig-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/lib/lkl-linux-cc.sh', 'scripts/lib/zig-cc.sh', 'scripts/oot_fs.sh') }}
+          key: lkl-linux-amd64-zig-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config.sh', 'scripts/build_lkl.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/lib/lkl-linux-cc.sh', 'scripts/lib/zig-cc.sh', 'scripts/oot_fs.sh', 'build.config.toml') }}
           restore-keys: |
             lkl-linux-amd64-zig-
 
@@ -122,7 +122,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: deps/qemu/build-anyfs-linux-amd64
-          key: qemu-linux-amd64-zig-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'scripts/lib/zig-cc.sh', 'patches/qemu/series.native', 'scripts/build_linux_sysroot.sh', 'scripts/lib/sysroot_sources.sh') }}
+          key: qemu-linux-amd64-zig-${{ hashFiles('peru.yaml', 'scripts/build_qemu.sh', 'scripts/lib/zig-cc.sh', 'patches/qemu/series.native', 'scripts/build_linux_sysroot.sh', 'scripts/lib/sysroot_sources.sh', 'build.config.toml') }}
           restore-keys: |
             qemu-linux-amd64-zig-
 
@@ -137,8 +137,8 @@ jobs:
       - name: Cache zig
         uses: actions/cache@v4
         with:
-          path: ~/zig-0.16.0
-          key: zig-0.16.0-x86_64-linux
+          path: ~/zig-0.17.1
+          key: zig-0.17.1-x86_64-linux
 
       - name: Install zig
         run: ./scripts/fetch_zig.sh
@@ -190,7 +190,7 @@ jobs:
         id: farm
         if: ${{ github.event_name != 'pull_request' && env.FARM_SECRET_SET == 'true' }}
         continue-on-error: true
-        uses: xdqi/sccache-dist-action@v0.0.10
+        uses: xdqi/sccache-dist-action@v0.0.11
         with:
           mode: coordinator
           expected-workers: 2

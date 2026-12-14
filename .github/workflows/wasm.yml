@@ -12,7 +12,7 @@ name: wasm
 # sccache: local disk cache, persisted via actions/cache on
 # ~/.cache/sccache (the build is ~15 min — an S3 backend isn't worth the
 # secrets dependency; same pattern as linux.yml). Engine binary from the
-# xdqi/sccache-dist-action v0.0.6 release. EM_COMPILER_WRAPPER hooks
+# xdqi/sccache-dist-action v0.0.11 release. EM_COMPILER_WRAPPER hooks
 # sccache onto emcc's internal clang calls — covers the 1754 LKL kernel
 # units + core compiles. QEMU is NOT routed through sccache (emcc
 # injects -Xclang -iwithsysroot into non--nostdinc compiles and sccache's
@@ -164,7 +164,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$HOME/.local/bin"
-          gh release download v0.0.6 -R xdqi/sccache-dist-action \
+          gh release download v0.0.11 -R xdqi/sccache-dist-action \
             -p 'sccache-sccache-dist-poc-tweaks-linux-amd64' \
             -O "$HOME/.local/bin/sccache"
           chmod +x "$HOME/.local/bin/sccache"
