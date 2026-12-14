@@ -1,0 +1,64 @@
+Subject: [PATCH] lkl: avoid Vista msvcrt!strtok_s in mingw lkl.h
+
+Mapping strtok_r to strtok_s pulls in msvcrt.dll!strtok_s, which was
+introduced in Windows Vista and breaks loading liblkl.dll on Windows XP
+SP3 (NT 5.1).
+
+Provide a self-contained inline lkl_strtok_r() helper in
+tools/lkl/include/lkl.h and redirect strtok_r to it on MinGW so both
+liblkl.dll and downstream C/C++ consumers stay compatible with XP.
+
+---
+diff --git a/tools/lkl/include/lkl.h b/tools/lkl/include/lkl.h
+--- a/tools/lkl/include/lkl.h
++++ b/tools/lkl/include/lkl.h
+@@ -30,7 +30,48 @@
+ #endif
+ 
+ #if defined(__MINGW32__)
+-#define strtok_r strtok_s
++static inline char *lkl_strtok_r(char *str, const char *delim, char **saveptr)
++{
++	char *tok;
++	const char *d;
++
++	if (!str)
++		str = *saveptr;
++	if (!str)
++		return (char *)0;
++
++	while (*str) {
++		for (d = delim; *d; d++) {
++			if (*str == *d)
++				break;
++		}
++		if (!*d)
++			break;
++		str++;
++	}
++	if (!*str) {
++		*saveptr = str;
++		return (char *)0;
++	}
++
++	tok = str;
++	while (*str) {
++		for (d = delim; *d; d++) {
++			if (*str == *d)
++				break;
++		}
++		if (*d) {
++			*str++ = '\0';
++			*saveptr = str;
++			return tok;
++		}
++		str++;
++	}
++	*saveptr = str;
++	return tok;
++}
++#undef strtok_r
++#define strtok_r lkl_strtok_r
+ #define inet_pton lkl_inet_pton
+ 
+ int inet_pton(int af, const char *src, void *dst);

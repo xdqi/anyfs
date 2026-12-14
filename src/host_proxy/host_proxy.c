@@ -24,12 +24,33 @@
 
 #if defined(_WIN32) || defined(__MINGW32__)
 #define HP_WIN 1
+#ifndef FD_SETSIZE
+#define FD_SETSIZE 512 /* >= MAX_CONNS (256) + listen + wake sockets for XP select() */
+#endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <stdint.h>
 typedef SOCKET hsock_t;
+#if defined(_WIN32_WINNT) && _WIN32_WINNT < 0x0600 && !defined(POLLIN)
+typedef struct hp_wsapollfd {
+	SOCKET fd;
+	SHORT events;
+	SHORT revents;
+} hpollfd_t;
+#define POLLRDNORM 0x0100
+#define POLLRDBAND 0x0200
+#define POLLIN (POLLRDNORM | POLLRDBAND)
+#define POLLPRI 0x0400
+#define POLLWRNORM 0x0010
+#define POLLOUT POLLWRNORM
+#define POLLERR 0x0001
+#define POLLHUP 0x0002
+#define POLLNVAL 0x0004
+#else
 typedef WSAPOLLFD hpollfd_t;
+#endif
 #define HSOCK_INVALID INVALID_SOCKET
 #define HSOCK_BAD(s) ((s) == INVALID_SOCKET)
 #define hsock_close closesocket
@@ -38,10 +59,92 @@ typedef WSAPOLLFD hpollfd_t;
 #define HSOCK_EINTR WSAEINTR
 #define HSOCK_SHUT_WR SD_SEND
 #define HSOCK_SHUT_RDWR SD_BOTH
-#define hsock_poll WSAPoll
 #ifndef POLLRDHUP
 #define POLLRDHUP 0 /* Windows lacks RDHUP; rely on POLLIN-then-recv==0 */
 #endif
+
+typedef int(WSAAPI* hp_wsapoll_fn)(hpollfd_t*, ULONG, INT);
+
+static int hsock_poll_select(hpollfd_t* fds, unsigned long nfds, int timeout_ms)
+{
+	fd_set rfds, wfds, efds;
+	FD_ZERO(&rfds);
+	FD_ZERO(&wfds);
+	FD_ZERO(&efds);
+
+	unsigned long added = 0;
+	for (unsigned long i = 0; i < nfds; i++) {
+		fds[i].revents = 0;
+		if (fds[i].fd == INVALID_SOCKET)
+			continue;
+		if (added >= FD_SETSIZE)
+			break;
+		if (fds[i].events &
+		    (POLLIN | POLLRDNORM | POLLRDBAND | POLLPRI))
+			FD_SET(fds[i].fd, &rfds);
+		if (fds[i].events & (POLLOUT | POLLWRNORM))
+			FD_SET(fds[i].fd, &wfds);
+		FD_SET(fds[i].fd, &efds);
+		added++;
+	}
+
+	if (added == 0) {
+		if (timeout_ms > 0)
+			Sleep((DWORD)timeout_ms);
+		return 0;
+	}
+
+	struct timeval tv, *tvp = NULL;
+	if (timeout_ms >= 0) {
+		tv.tv_sec = timeout_ms / 1000;
+		tv.tv_usec = (timeout_ms % 1000) * 1000;
+		tvp = &tv;
+	}
+
+	int r = select(0, &rfds, &wfds, &efds, tvp);
+	if (r <= 0)
+		return r;
+
+	int ready = 0;
+	for (unsigned long i = 0; i < nfds; i++) {
+		if (fds[i].fd == INVALID_SOCKET)
+			continue;
+		short re = 0;
+		if (FD_ISSET(fds[i].fd, &rfds))
+			re |= POLLIN;
+		if (FD_ISSET(fds[i].fd, &wfds))
+			re |= POLLOUT;
+		if (FD_ISSET(fds[i].fd, &efds))
+			re |= POLLERR;
+		if (re) {
+			fds[i].revents = re;
+			ready++;
+		}
+	}
+	return ready;
+}
+
+/*
+ * WSAPoll was introduced in Windows Vista. Resolve it dynamically from
+ * ws2_32.dll so Windows 7+ uses WSAPoll while Windows XP SP3 falls back to
+ * select() without a static ws2_32!WSAPoll import.
+ */
+static int hsock_poll(hpollfd_t* fds, unsigned long nfds, int timeout_ms)
+{
+	static PVOID volatile cached_fn = NULL;
+	PVOID p = InterlockedCompareExchangePointer(&cached_fn, NULL, NULL);
+	if (!p) {
+		HMODULE mod = GetModuleHandleA("ws2_32.dll");
+		FARPROC fp = mod ? GetProcAddress(mod, "WSAPoll") : NULL;
+		p = fp ? (PVOID)(uintptr_t)fp : (PVOID)(intptr_t)-1;
+		InterlockedExchangePointer(&cached_fn, p);
+	}
+	if (p != (PVOID)(intptr_t)-1) {
+		hp_wsapoll_fn fn = (hp_wsapoll_fn)(uintptr_t)p;
+		return fn(fds, (ULONG)nfds, timeout_ms);
+	}
+	return hsock_poll_select(fds, nfds, timeout_ms);
+}
 #else
 #define HP_WIN 0
 #include <arpa/inet.h>

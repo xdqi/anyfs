@@ -53,10 +53,35 @@ int anyfs_u8_to_u16(const char* s, wchar_t** out)
 	return 0;
 }
 
+#ifndef WC_ERR_INVALID_CHARS
+#define WC_ERR_INVALID_CHARS 0x00000080
+#endif
+
+/*
+ * WC_ERR_INVALID_CHARS for CP_UTF8 was added in Windows Vista; on Windows XP
+ * SP3, WideCharToMultiByte fails with ERROR_INVALID_FLAGS. Probe once and
+ * cache atomically so Vista/7+ keep strict surrogate rejection while XP works.
+ */
+static DWORD anyfs_wc2mb_utf8_flags(void)
+{
+	static volatile LONG cached = -1;
+	LONG v = InterlockedCompareExchange(&cached, -1, -1);
+	if (v >= 0)
+		return (DWORD)v;
+	DWORD flags = WC_ERR_INVALID_CHARS;
+	if (WideCharToMultiByte(CP_UTF8, flags, L"a", 1, NULL, 0, NULL, NULL) ==
+		0 &&
+	    GetLastError() == ERROR_INVALID_FLAGS) {
+		flags = 0;
+	}
+	InterlockedExchange(&cached, (LONG)flags);
+	return flags;
+}
+
 int anyfs_u16_to_u8(const wchar_t* s, char** out)
 {
-	int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, s, -1, NULL,
-				    0, NULL, NULL);
+	DWORD flags = anyfs_wc2mb_utf8_flags();
+	int n = WideCharToMultiByte(CP_UTF8, flags, s, -1, NULL, 0, NULL, NULL);
 	if (n <= 0) {
 		errno = EILSEQ;
 		return -1;
@@ -66,8 +91,7 @@ int anyfs_u16_to_u8(const wchar_t* s, char** out)
 		errno = ENOMEM;
 		return -1;
 	}
-	WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, s, -1, u, n, NULL,
-			    NULL);
+	WideCharToMultiByte(CP_UTF8, flags, s, -1, u, n, NULL, NULL);
 	*out = u;
 	return 0;
 }
