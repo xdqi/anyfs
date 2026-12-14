@@ -274,7 +274,20 @@
    if (!handle)
 --- a/meson.build
 +++ b/meson.build
-@@ -2815,12 +2815,20 @@
+@@ -2299,7 +2299,11 @@
+ gvdb_dep = dependency('gvdb')
+ 
+ libm = cc.find_library('m', required : false)
+-libffi_dep = dependency('libffi', version : '>= 3.0.0', default_options: {'werror': false, 'tests': false, 'doc': false})
++if meson.get_external_property('anyfs_glib_only', false)
++  libffi_dep = dependency('', required : false)
++else
++  libffi_dep = dependency('libffi', version : '>= 3.0.0', default_options: {'werror': false, 'tests': false, 'doc': false})
++endif
+ 
+ libz_dep = dependency('zlib')
+ 
+@@ -2815,12 +2819,20 @@
  subdir('build-aux')
  subdir('tools')
  subdir('glib')

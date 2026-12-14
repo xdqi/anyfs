@@ -301,6 +301,7 @@ EOF
         --libdir=lib \
         --buildtype=release \
         --default-library=shared \
+        --wrap-mode=nodownload \
         -Dtests=false \
         -Dglib_debug=disabled \
         -Dglib_assert=false \
