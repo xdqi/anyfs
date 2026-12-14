@@ -27,9 +27,6 @@ macos_sysroot = ""
 [toolchains]
 emsdk        = ""           # "" => discover via $EMSDK or `which emcc`
 msys2_cross  = "/opt/msys2-cross"   # mingw cross toolchain + sysroot + binutils 2.46
-# Patched wasm-ld (built from xdqi/llvm-wasm). "" => .toolchain/wasm-ld/ when
-# fetched (scripts/fetch_wasm_ld.sh), else <deps_root>/llvm-wasm/.../wasm-ld
-wasm_ld      = ""
 # zig builds every linux-amd64 and macOS artifact (scripts/lib/zig-cc.sh). "" =>
 # $HOME/zig-<zig_version>/zig, where scripts/fetch_zig.sh installs it.
 zig          = ""

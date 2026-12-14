@@ -6,15 +6,11 @@
 # scripts/oot_fs.sh pins the filesystem drivers and applies the platform
 # series in patches/linux/ after sync. The Electron demo pins drivelist-anyfs
 # separately in ts/examples/electron-demo/scripts/fetch-drivelist.sh.
-#
-# Keep the LLVM monorepo out of the default imports. The Wasm build uses
-# scripts/fetch_wasm_ld.sh to install the patched linker separately.
 imports:
   linux:       deps/linux
   qemu:        deps/qemu
   util-linux:  deps/util-linux
   ksmbd-tools: deps/ksmbd-tools
-  # llvm-wasm: deps/llvm-wasm        # NOT default-synced (multi-GB) — wasm job only; pinned module below
 
 git module linux:
   url: https://github.com/lkl/linux.git
@@ -31,7 +27,3 @@ git module util-linux:
 git module ksmbd-tools:
   url: https://github.com/cifsd-team/ksmbd-tools.git
   rev: 7eb6ad1b52831d8658a4f90d7bbeb17409d9c26d  # tag 3.5.7 (annotated tag dereferenced to commit)
-
-git module llvm-wasm:
-  url: https://github.com/xdqi/llvm-wasm.git
-  rev: 60596e221af5a6b28ff57aa9e4ed71dc4fed309e  # branch wasm-18.1.2-anyfs; only wasm-ld is consumed (built via build-llvm in CI/provisioning)

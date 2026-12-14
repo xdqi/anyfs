@@ -3,11 +3,11 @@
 set -uo pipefail
 _root="$(cd "$(dirname "$0")/.." && pwd)"
 # Capture env overrides before config.sh (which exports toml defaults, overwriting env vars).
-_pre_wasm_ld="${ANYFS_TOOLCHAINS_WASM_LD:-}"
+_pre_emsdk="${ANYFS_TOOLCHAINS_EMSDK:-}"
 _pre_wasm_sysroot="${ANYFS_PATHS_WASM_SYSROOT:-}"
 source "$(dirname "$0")/lib/config.sh"
 # Restore env override if caller set it explicitly before running doctor.
-[ -n "$_pre_wasm_ld" ] && ANYFS_TOOLCHAINS_WASM_LD="$_pre_wasm_ld"
+[ -n "$_pre_emsdk" ] && ANYFS_TOOLCHAINS_EMSDK="$_pre_emsdk"
 [ -n "$_pre_wasm_sysroot" ] && ANYFS_PATHS_WASM_SYSROOT="$_pre_wasm_sysroot"
 fail=0
 ok()   { printf '  \033[32mok\033[0m   %s\n' "$1"; }
@@ -41,13 +41,13 @@ echo "== mingw cross (msys2-cross, carries binutils 2.46 + PE weak-symbol patch)
 mw="$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/x86_64-w64-mingw32-ld"
 [ -x "$mw" ] && ok "$($mw --version | head -1)" || bad "mingw64 ld missing: $mw"
 
-echo "== wasm-ld (patched, from xdqi/llvm-wasm — only this binary is consumed) =="
-wl="$ANYFS_TOOLCHAINS_WASM_LD"
-if [ -x "$wl" ]; then
-    ver=$("$wl" --version 2>/dev/null | grep -oE 'LLD [0-9]+' | head -1)
-    [ "$ver" = "LLD 18" ] && ok "$ver ($wl)" || bad "wasm-ld is '$ver', expected LLD 18 ($wl)"
+echo "== emsdk (stock emcc + wasm-ld for Wasm builds) =="
+wl="${ANYFS_TOOLCHAINS_EMSDK:+$ANYFS_TOOLCHAINS_EMSDK/upstream/bin/wasm-ld}"
+if [ -n "$wl" ] && [ -x "$wl" ]; then
+    ver=$("$wl" --version 2>/dev/null | head -1)
+    ok "$ver ($wl)"
 else
-    bad "patched wasm-ld missing — run scripts/fetch_wasm_ld.sh (or build from source: cd deps/llvm-wasm && ./linux-wasm.sh build-llvm)"
+    bad "emsdk wasm-ld missing — set toolchains.emsdk in build.user.toml or EMSDK env"
 fi
 
 echo "== wasm sysroot (static libs for the wasm bundle; see scripts/lib/wasm_sysroot.manifest) =="

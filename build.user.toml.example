@@ -6,4 +6,3 @@
 # wasm_sysroot = "/path/to/wasm-sysroot"
 # [toolchains]
 # emsdk    = "/home/me/emsdk"
-# wasm_ld  = "/home/me/llvm-wasm/install/bin/wasm-ld"

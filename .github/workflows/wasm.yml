@@ -65,9 +65,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: lkl-wasm
-          key: lkl-wasm-v2-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config_wasm.sh', 'scripts/build_lkl_wasm.sh', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/posix/**', 'patches/linux/wasm/**') }}
+          key: lkl-wasm-v3-${{ hashFiles('peru.yaml', 'scripts/gen_lkl_config_wasm.sh', 'scripts/build_lkl_wasm.sh', 'scripts/lkl-wasm-tools/**', 'scripts/lib/kconfig_keep.sh', 'scripts/oot_fs.sh', 'patches/linux/posix/**', 'patches/linux/wasm/**') }}
           restore-keys: |
-            lkl-wasm-v2-
+            lkl-wasm-v3-
 
       - name: Cache OOT FS sources (NTFS PLUS + APFS + OpenZFS)
         id: cache-oot
@@ -137,12 +137,13 @@ jobs:
           done
           embuilder build bzip2 zlib
 
-      # config.sh auto-prefers .toolchain/wasm-ld + .toolchain/wasm-sysroot,
-      # and ANYFS_TOOLCHAINS_EMSDK falls back to $EMSDK (set by setup-emsdk).
-      - name: Fetch patched wasm-ld + wasm sysroot
-        run: |
-          ./scripts/fetch_wasm_ld.sh
-          ./scripts/fetch_wasm_sysroot.sh
+      # config.sh auto-prefers .toolchain/wasm-sysroot, and
+      # ANYFS_TOOLCHAINS_EMSDK falls back to $EMSDK (set above).
+      - name: Fetch wasm sysroot
+        run: ./scripts/fetch_wasm_sysroot.sh
+
+      - name: Unit-test wasm_apply_lds.py
+        run: python3 scripts/lkl-wasm-tools/test_wasm_apply_lds.py -v
 
       - name: Fetch OOT FS sources
         if: steps.cache-oot.outputs.cache-hit != 'true'
@@ -346,4 +347,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           scripts/ci/prune-caches.sh 2 sccache-wasm-
-          scripts/ci/prune-caches.sh 1 lkl-wasm-v2- qemu-wasm-v2-
+          scripts/ci/prune-caches.sh 1 lkl-wasm-v3- qemu-wasm-v2-

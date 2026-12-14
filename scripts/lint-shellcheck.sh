@@ -21,7 +21,6 @@ scripts/lib/sysroot_sources.sh
 scripts/build_linux_sysroot.sh
 scripts/package_linux.sh
 scripts/fetch_wasm_sysroot.sh
-scripts/fetch_wasm_ld.sh
 scripts/fetch_zig.sh
 scripts/check_linux_abi.sh
 scripts/lib/zig-cc.sh

@@ -60,16 +60,15 @@ fi
 # Post-processing tools vendored in scripts/lkl-wasm-tools/. Check early so a
 # missing tool fails BEFORE any kernel compile rather than after liblkl.a is
 # built, which would leave a half-processed archive that crashes at boot.
-# FIXER/PREFIXER env vars override the vendored copies.
+# APPLY_LDS/PREFIXER env vars override the vendored copies.
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TOOLS_DIR="$REPO_ROOT/scripts/lkl-wasm-tools"
-FIXER="${FIXER:-$TOOLS_DIR/wasm_fix_absolute_brackets.py}"
+APPLY_LDS="${APPLY_LDS:-$TOOLS_DIR/wasm_apply_lds.py}"
 PREFIXER="${PREFIXER:-$TOOLS_DIR/wasm_prefix_kernel_symbols.py}"
-for tool in "$FIXER" "$PREFIXER"; do
+for tool in "$APPLY_LDS" "$PREFIXER"; do
     if [[ ! -f "$tool" ]]; then
         echo "Error: required post-processing tool not found: $tool" >&2
-        echo "Skipping it would produce a liblkl.a that crashes at boot" >&2
-        echo "(absolute SECTIONS{} brackets dereference garbage)." >&2
+        echo "Skipping it would produce a liblkl.a that crashes at boot." >&2
         exit 1
     fi
 done
@@ -99,56 +98,62 @@ export KBUILD_BUILD_VERSION="${KBUILD_BUILD_VERSION:-1}"
 export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-anyfs}"
 export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-anyfs}"
 
-# wasm-ld dispatch:
-#   1. --start-group/--end-group around $(KBUILD_VMLINUX_LIBS) — LLD already
-#      does iterative archive resolution and rejects the flags. Strip them.
-#   2. --script=*.lds from the final vmlinux link — emscripten's wasm-ld
-#      doesn't speak GNU-ld SECTIONS{}, but Joel Severin's patched LLVM
-#      (linux-wasm fork) does. We need the script to run so the kernel's
-#      bracket symbols (__setup_start, init_thread_union, ...) actually get
-#      materialised into vmlinux.unstripped. Route the script link to Joel's
-#      wasm-ld; everything else still goes through emsdk's stock wasm-ld.
-JOEL_WASM_LD="${JOEL_WASM_LD:-$ANYFS_TOOLCHAINS_WASM_LD}"
-if [[ ! -x "$JOEL_WASM_LD" ]]; then
-    echo "Error: patched wasm-ld not found at $JOEL_WASM_LD" >&2
-    echo "Fix: set toolchains.wasm_ld in build.user.toml, run scripts/fetch_wasm_ld.sh," >&2
-    echo "     or build it from deps/llvm-wasm (./linux-wasm.sh build-llvm)" >&2
-    exit 1
-fi
+# wasm-ld wrapper:
+#   1. -print-output-format: tools/lkl/Makefile.autoconf probes this to detect
+#      NT_HOSTS / POSIX_HOSTS / KASAN_HOSTS; short-circuit with `wasm32`.
+#   2. --start-group/--end-group: LLD already does iterative archive resolution
+#      and rejects these flags. Strip them.
+#   3. Empty .vmlinux.export.o: scripts/Makefile.modpost touches a 0-byte file
+#      for non-ELF targets; wasm-ld rejects 0-byte inputs. Drop it.
+#   4. --script=*.lds / -T *.lds: stock emsdk wasm-ld does not speak GNU-ld
+#      SECTIONS{}. Strip the flag, link with stock emsdk wasm-ld -r, then run
+#      scripts/lkl-wasm-tools/wasm_apply_lds.py to merge output sections into
+#      contiguous DATA segments, drop /DISCARD/, and bind every linker-script
+#      bracket symbol and alias (including jiffies = jiffies_64) as
+#      segment-relative DATA symbols.
 LD_WRAPPER="$OUT/wasm-ld-wrapper"
 mkdir -p "$OUT"
 cat > "$LD_WRAPPER" <<EOF
-#!/bin/sh
-have_script=0
-for arg in "\$@"; do
+#!/bin/bash
+set -e
+lds_script=""
+out_file=""
+filtered=()
+while [ \$# -gt 0 ]; do
+    arg="\$1"
+    shift
     case "\$arg" in
-        # tools/lkl/Makefile.autoconf probes \`\$LD -r -print-output-format\`
-        # to detect host platform (NT_HOSTS / POSIX_HOSTS / KASAN_HOSTS).
-        # None of those gates fire for wasm, but the probe noise pollutes the
-        # build log. Short-circuit with the format we'd report (wasm32).
         -print-output-format) echo wasm32; exit 0 ;;
-        --script=*.lds)       have_script=1 ;;
-    esac
-done
-# scripts/Makefile.modpost \`touch .vmlinux.export.o\` when CONFIG_OUTPUT_FORMAT
-# is non-elf (line 152). wasm-ld rejects 0-byte input. The export table is
-# empty anyway since we build with __DISABLE_EXPORTS; drop the file from argv.
-filtered=
-for arg in "\$@"; do
-    case "\$arg" in
         --start-group|--end-group) continue ;;
         *.vmlinux.export.o|*/.vmlinux.export.o)
-            [ -s "\$arg" ] || continue ;;
+            [ -s "\$arg" ] || continue
+            filtered+=("\$arg") ;;
+        --script=*.lds)
+            lds_script="\${arg#--script=}" ;;
+        -T)
+            lds_script="\$1"; shift ;;
+        -T*.lds)
+            lds_script="\${arg#-T}" ;;
+        -o)
+            out_file="\$1"
+            filtered+=(-o "\$1")
+            shift ;;
+        -o*)
+            out_file="\${arg#-o}"
+            filtered+=("\$arg") ;;
+        *)
+            filtered+=("\$arg") ;;
     esac
-    filtered="\$filtered \$arg"
 done
-if [ "\$have_script" = 1 ]; then
-    # Joel's wasm-ld supports GNU-ld SECTIONS{} + -r; emsdk's does not.
-    # shellcheck disable=SC2086
-    exec "$JOEL_WASM_LD" \$filtered
+"${EMSDK_DIR}/upstream/bin/wasm-ld" "\${filtered[@]}"
+if [ -n "\$lds_script" ]; then
+    if [ -z "\$out_file" ]; then
+        echo "wasm-ld-wrapper: --script=\$lds_script given without -o" >&2
+        exit 1
+    fi
+    python3 "$APPLY_LDS" --lds "\$lds_script" "\$out_file" "\$out_file.lds.tmp"
+    mv "\$out_file.lds.tmp" "\$out_file"
 fi
-# shellcheck disable=SC2086
-exec "${EMSDK_DIR}/upstream/bin/wasm-ld" \$filtered
 EOF
 chmod +x "$LD_WRAPPER"
 
@@ -257,34 +262,17 @@ if ! grep -q '^SYSCALL_DEFINE3(_read,' "$defs"; then
     exit 1
 fi
 
-# Post-process lkl.o: convert WASM_SYM_ABSOLUTE bracket symbols (emitted by
-# Joel's wasm-ld for `name = .` script assignments inside SECTIONS{}) to
-# segment-relative DATA symbols. Otherwise emcc's wasm-ld leaves them as
-# absolute values that don't match where it actually places the segments,
-# and any segment whose only references are these absolute brackets gets
-# DCE'd. See wasm_fix_absolute_brackets.py for details.
-#
-# These two rewrites are NOT optional. A liblkl.a built without the bracket
-# fixer boots into `RuntimeError: table index is out of bounds` the moment
-# the kernel iterates a bracketed section (first hit: trace_event_init
-# walking __start_ftrace_events..__stop_ftrace_events — CONFIG_TRACING is
-# force-selected by `config LKL` in arch/lkl/Kconfig, so it can't be
-# config'd away; __initcallN brackets are equally load-bearing). The tools
-# are vendored in scripts/lkl-wasm-tools/; FIXER/PREFIXER env vars override.
-# (FIXER/PREFIXER/TOOLS_DIR are set and checked in the preflight section above.)
+# Post-process lkl.o: namespace kernel symbols that collide with libc/sysroot
+# at final-link time (linker-script SECTIONS{} merging and bracket resolution
+# already ran inside wasm-ld-wrapper via wasm_apply_lds.py when vmlinux was
+# linked). Without prefixing, the kernel's vsnprintf / memcpy / etc. outrank
+# musl's weak copies and any libc caller in user code ends up running the
+# kernel implementation — which prints "(efault)" for any wasm pointer below
+# PAGE_SIZE. ELF/PE LKL solves the same problem with `objcopy
+# --prefix-symbols=_`; llvm-objcopy advertises that flag but actually rejects
+# it on wasm objects, so we do the rewrite ourselves.
 LKLO="$OUT/tools/lkl/lib/lkl.o"
 LIBA="$OUT/tools/lkl/liblkl.a"
-echo
-echo "  FIX  $LKLO (absolute -> segment-relative brackets)"
-python3 "$FIXER" "$LKLO" "$LKLO.fixed" | tail -20
-mv "$LKLO.fixed" "$LKLO"
-# Namespace kernel symbols so they stop colliding with libc at final-link.
-# Without this, the kernel's vsnprintf / memcpy / etc. outrank musl's weak
-# copies and any libc caller in user code ends up running the kernel
-# implementation — which prints "(efault)" for any wasm pointer below
-# PAGE_SIZE. ELF/PE LKL solves the same problem with `objcopy
-# --prefix-symbols=_`; llvm-objcopy advertises that flag but actually
-# rejects it on wasm objects, so we do the rewrite ourselves.
 echo
 echo "  NS   $LKLO (prefix kernel symbols)"
 python3 "$PREFIXER" "$LKLO" "$LKLO.prefixed" | tail -10
