@@ -1,0 +1,173 @@
+Subject: [PATCH] lkl: nt: wrap CreateThread and FlsAlloc callbacks in stdcall trampolines
+
+On 32-bit x86 Windows (i686), Win32 thread entry points
+(LPTHREAD_START_ROUTINE, WINAPI) and FLS destructors
+(PFLS_CALLBACK_FUNCTION, NTAPI) use the __stdcall calling convention
+(callee pops its 4-byte argument with `ret $4`), whereas LKL's
+`thread_create` callback and `tls_alloc` destructor (`del_host_task`)
+are plain __cdecl functions (`ret`).
+
+Casting them directly works by accident on x86_64 (where Windows has a
+single calling convention) and hides under Wine (which omits FLS
+callbacks), but on real 32-bit Windows calling `lkl_sys_halt()` after
+syscalls ran on multiple host threads invokes `del_host_task` from
+`FlsFree()` with the wrong calling convention, shifting ESP by 4 bytes
+per thread and crashing the process immediately after
+`reboot: Restarting system`.
+
+Wrap `CreateThread` entry points in a `DWORD WINAPI` trampoline and
+wrap `FlsAlloc` destructors in a `VOID NTAPI` trampoline carrying the
+destructor and slot value in a small per-slot wrapper struct.
+
+---
+diff --git a/tools/lkl/lib/nt-host.c b/tools/lkl/lib/nt-host.c
+--- a/tools/lkl/lib/nt-host.c
++++ b/tools/lkl/lib/nt-host.c
+@@ -17,6 +17,7 @@
+ 
+ struct lkl_tls_key {
+ 	DWORD key;
++	void (*destructor)(void *);
+ };
+ 
+ static struct lkl_sem *sem_alloc(int count)
+@@ -76,13 +77,37 @@
+ 	free(_mutex);
+ }
+ 
++struct nt_thread_arg {
++	void (*fn)(void *);
++	void *arg;
++};
++
++static DWORD WINAPI nt_thread_trampoline(LPVOID raw)
++{
++	struct nt_thread_arg *ta = raw;
++	void (*fn)(void *) = ta->fn;
++	void *arg = ta->arg;
++
++	free(ta);
++	fn(arg);
++	return 0;
++}
++
+ static lkl_thread_t thread_create(void (*fn)(void *), void *arg)
+ {
+-	DWORD WINAPI (*win_fn)(LPVOID arg) = (DWORD WINAPI (*)(LPVOID))fn;
+-	HANDLE h = CreateThread(NULL, 0, win_fn, arg, 0, NULL);
++	struct nt_thread_arg *ta = malloc(sizeof(*ta));
++	HANDLE h;
+ 
+-	if (!h)
++	if (!ta)
++		return 0;
++	ta->fn = fn;
++	ta->arg = arg;
++
++	h = CreateThread(NULL, 0, nt_thread_trampoline, ta, 0, NULL);
++	if (!h) {
++		free(ta);
+ 		return 0;
++	}
+ 
+ 	return GetThreadId(h);
+ }
+@@ -124,11 +149,34 @@
+ 	return a == b;
+ }
+ 
++struct nt_tls_entry {
++	void (*destructor)(void *);
++	void *data;
++};
++
++static VOID NTAPI nt_fls_trampoline(PVOID lpFlsData)
++{
++	struct nt_tls_entry *entry = lpFlsData;
++	void (*destructor)(void *);
++	void *data;
++
++	if (!entry)
++		return;
++	destructor = entry->destructor;
++	data = entry->data;
++	free(entry);
++	if (destructor && data)
++		destructor(data);
++}
++
+ static struct lkl_tls_key *tls_alloc(void (*destructor)(void *))
+ {
+ 	struct lkl_tls_key *ret = malloc(sizeof(struct lkl_tls_key));
+ 
+-	ret->key = FlsAlloc((PFLS_CALLBACK_FUNCTION)destructor);
++	if (!ret)
++		return NULL;
++	ret->destructor = destructor;
++	ret->key = FlsAlloc(destructor ? nt_fls_trampoline : NULL);
+ 	if (ret->key == TLS_OUT_OF_INDEXES) {
+ 		free(ret);
+ 		return NULL;
+@@ -136,22 +184,53 @@
+ 	return ret;
+ }
+ 
+-static void tls_free(struct lkl_tls_key *key)
++static int tls_set(struct lkl_tls_key *key, void *data)
+ {
+-	/* setting to NULL first to prevent the callback from being called */
+-	FlsSetValue(key->key, NULL);
+-	FlsFree(key->key);
+-	free(key);
++	struct nt_tls_entry *entry;
++
++	if (!key->destructor)
++		return FlsSetValue(key->key, data) ? 0 : -1;
++
++	entry = FlsGetValue(key->key);
++	if (!data) {
++		if (!FlsSetValue(key->key, NULL))
++			return -1;
++		free(entry);
++		return 0;
++	}
++	if (!entry) {
++		entry = malloc(sizeof(*entry));
++		if (!entry)
++			return -1;
++		entry->destructor = key->destructor;
++		entry->data = data;
++		if (!FlsSetValue(key->key, entry)) {
++			free(entry);
++			return -1;
++		}
++		return 0;
++	}
++	entry->data = data;
++	return 0;
+ }
+ 
+-static int tls_set(struct lkl_tls_key *key, void *data)
++static void *tls_get(struct lkl_tls_key *key)
+ {
+-	return FlsSetValue(key->key, data) ? 0 : -1;
++	struct nt_tls_entry *entry;
++
++	if (!key->destructor)
++		return FlsGetValue(key->key);
++
++	entry = FlsGetValue(key->key);
++	return entry ? entry->data : NULL;
+ }
+ 
+-static void *tls_get(struct lkl_tls_key *key)
++static void tls_free(struct lkl_tls_key *key)
+ {
+-	return FlsGetValue(key->key);
++	/* setting to NULL first to prevent the callback from being called */
++	tls_set(key, NULL);
++	FlsFree(key->key);
++	free(key);
+ }
+ 
+ 

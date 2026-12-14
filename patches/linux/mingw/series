@@ -1,3 +1,4 @@
 01-nt-host-timer.patch
 02-win64-jump-buffer.patch
 03-winxp-strtok.patch
+04-nt-host-stdcall-trampolines.patch
