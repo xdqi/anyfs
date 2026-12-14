@@ -150,11 +150,29 @@ qemu_artifact_for() {
     esac
 }
 
+mingw_cross_file_for() {
+    local target="$1"
+    local template="$SCRIPT_DIR/cross-anyfs-$target.txt"
+    local default_sysroot default_prefix
+    default_sysroot="$(sed -n "s/^sys_root = '\\(.*\\)'\$/\\1/p" "$template")"
+    default_prefix="${default_sysroot%/"$target"}"
+    if [[ -z "$default_prefix" || "$ANYFS_TOOLCHAINS_MSYS2_CROSS" == "$default_prefix" ]]; then
+        echo "$template"
+        return
+    fi
+    local dir="$SRC_DIR/.toolchain"
+    local ini="$dir/meson-cross-$target.ini"
+    mkdir -p "$dir"
+    sed "s|$default_prefix|$ANYFS_TOOLCHAINS_MSYS2_CROSS|g" "$template" > "$ini.tmp"
+    mv -f "$ini.tmp" "$ini"
+    echo "$ini"
+}
+
 cross_file_for() {
     case "$1" in
         linux-amd64) echo "" ;;
-        mingw32)     echo "$SCRIPT_DIR/cross-anyfs-mingw32.txt" ;;
-        mingw64)     echo "$SCRIPT_DIR/cross-anyfs-mingw64.txt" ;;
+        mingw32)     mingw_cross_file_for mingw32 ;;
+        mingw64)     mingw_cross_file_for mingw64 ;;
         macos-*)     macos_cross_file_for "$1" ;;
     esac
 }

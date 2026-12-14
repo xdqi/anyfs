@@ -24,7 +24,10 @@ def shq(v): return shlex.quote(str(v))
 def emit(prefix, d):
     for k, v in d.items():
         if isinstance(v, dict): emit(f"{prefix}{k.upper()}_", v)
-        else: print(f'export ANYFS_{prefix}{k.upper()}={shq(v)}')
+        else:
+            var = f"ANYFS_{prefix}{k.upper()}"
+            if not os.environ.get(var):
+                print(f'export {var}={shq(v)}')
 emit("", cfg)
 PY
 )"

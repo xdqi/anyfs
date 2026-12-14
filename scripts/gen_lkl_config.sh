@@ -398,7 +398,7 @@ EOF
 #define LKL_HOST_CONFIG_VIRTIO_NET_FD y
 EOF
     elif [[ "$NAME" == mingw* ]]; then
-        local ELFCLASS LDFLAGS_EXTRA
+        local ELFCLASS LDFLAGS_EXTRA KCFLAGS_EXTRA=""
         local BINUTILS_DIR; BINUTILS_DIR="$(binutils_dir_for "$NAME")"
         local NT64_CONF="" NT64_AUTOCONF=""
         if [[ "$NAME" == "mingw64" ]]; then
@@ -411,6 +411,14 @@ EOF
         else
             ELFCLASS="ELFCLASS32"
             LDFLAGS_EXTRA=""
+            # mingw32 compiles the kernel with i686-w64-mingw32-gcc directly
+            # (no cygwin-gcc shim), so:
+            #  - -D__CYGWIN__ keeps lib/crypto/sha256.c's HMAC helpers enabled
+            #    (otherwise __DISABLE_EXPORTS hides hmac_sha256_* needed by SMB/crypto);
+            #  - -mno-stack-arg-probe stops GCC from emitting ___chkstk_ms in
+            #    large-stack kernel TUs (e.g. lib/zstd/compress/hist.c), which
+            #    LKL's --prefix-symbols=_ pass would rename away from libgcc.
+            KCFLAGS_EXTRA="-D__CYGWIN__ -mno-stack-arg-probe"
         fi
         cat > "$CONF" <<EOF
   export CROSS_COMPILE := ${CROSS}
@@ -445,7 +453,7 @@ ${NT64_CONF}
   # in the x86 .S files that LKL doesn't build. Force __linux__ globally
   # so simd_config.h takes the HAVE_KERNEL_* branch, which our LKL carve-out
   # at the bottom of zfs_config.h already undef's.
-  KOPT += "KCFLAGS=-D__linux__=1"
+  KOPT += "KCFLAGS=-D__linux__=1${KCFLAGS_EXTRA:+ ${KCFLAGS_EXTRA}}"
   LDLIBS += -lws2_32 -liphlpapi
   ${LDFLAGS_EXTRA}
   EXESUF := .exe

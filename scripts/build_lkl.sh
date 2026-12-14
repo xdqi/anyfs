@@ -172,10 +172,20 @@ build_one() {
              ARCH=lkl "${cross_arg[@]}" "${cc_arg[@]}" clean || true
     fi
 
+    # Upstream tools/lkl/lib/Build compiles virtio_net_wintap.o only under
+    # LKL_HOST_CONFIG_NT64, whereas tools/lkl/include/lkl.h declares
+    # lkl_netdev_wintap_create under LKL_HOST_CONFIG_NT, breaking tests/net-test.exe
+    # on mingw32. Build the libraries directly for mingw32; anyfs never uses net-test.
+    local make_targets=()
+    if [[ "$NAME" == mingw32 ]]; then
+        make_targets=("$OUT/tools/lkl/liblkl.a" "$OUT/tools/lkl/lib/liblkl.dll")
+    fi
+
     # build_one runs as `if ! build_one …`, where bash suspends `set -e`:
     # without the explicit return a failed make still reports success.
     OUTPUT="$OUT" make -C "$LINUX_DIR/tools/lkl" -j"$JOBS" \
-         ARCH=lkl "${cross_arg[@]}" "${cc_arg[@]}" "${kcflags_arg[@]}" || return 1
+         ARCH=lkl "${cross_arg[@]}" "${cc_arg[@]}" "${kcflags_arg[@]}" \
+         "${make_targets[@]}" || return 1
 
     echo
     echo "Output for lkl-$NAME:"

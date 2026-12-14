@@ -1,6 +1,9 @@
 #!/bin/bash
-# Package anyfs-reader Win64 distribution.
-# Run after: meson setup + ninja in build-anyfs-mingw64.
+# Package anyfs-reader Windows (Win64 / Win32) distribution.
+# Run after: meson setup + ninja in build-anyfs-mingw{64,32}.
+#
+# Usage:
+#   ./scripts/package_mingw64.sh [--target=mingw64|mingw32] [VERSION]
 #
 # The build's bin/ subdir is already a symlink farm covering the full
 # runtime dependency closure (liblkl, libglib, libwinpthread, libpcre2,
@@ -8,19 +11,36 @@
 # We just dereference-copy from there, strip everything, and tar it up.
 set -euo pipefail
 
-VERSION="${1:-0.1.0}"
+TARGET="${TARGET:-mingw64}"
+VERSION=""
+for arg in "$@"; do
+    case "$arg" in
+        --target=*) TARGET="${arg#--target=}" ;;
+        -h|--help)  awk 'NR==1{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; exit 0 ;;
+        -*)         echo "unknown argument: $arg" >&2; exit 2 ;;
+        *)          VERSION="$arg" ;;
+    esac
+done
+VERSION="${VERSION:-0.1.0}"
+
+case "$TARGET" in
+    mingw64) ARCH_LABEL="win64"; TITLE="Win64"; DEF_STRIP="x86_64-w64-mingw32-strip" ;;
+    mingw32) ARCH_LABEL="win32"; TITLE="Win32"; DEF_STRIP="i686-w64-mingw32-strip" ;;
+    *)       echo "error: unsupported --target=$TARGET (use mingw64 or mingw32)" >&2; exit 2 ;;
+esac
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-BUILDDIR="${BUILDDIR:-$SCRIPT_DIR/../build-anyfs-mingw64}"
-STRIP="${STRIP:-x86_64-w64-mingw32-strip}"
-OUTDIR="${OUTDIR:-/tmp/anyfs-win64}"
-ARCHIVE="anyfs-reader-${VERSION}-win64.tar.gz"
+BUILDDIR="${BUILDDIR:-$SCRIPT_DIR/../build-anyfs-$TARGET}"
+STRIP="${STRIP:-$DEF_STRIP}"
+OUTDIR="${OUTDIR:-/tmp/anyfs-$ARCH_LABEL}"
+ARCHIVE="anyfs-reader-${VERSION}-${ARCH_LABEL}.tar.gz"
 
 if [[ ! -d "$BUILDDIR/bin" ]]; then
     echo "error: $BUILDDIR/bin not found — run meson + ninja first" >&2
     exit 1
 fi
 
-echo "=== Packaging anyfs-reader ${VERSION} for Win64 ==="
+echo "=== Packaging anyfs-reader ${VERSION} for ${TITLE} ==="
 rm -rf "$OUTDIR"
 mkdir -p "$OUTDIR"
 
