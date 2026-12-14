@@ -152,6 +152,54 @@ qemu_artifact_for() {
 
 mingw_cross_file_for() {
     local target="$1"
+    if [[ "$target" == "mingw32" ]]; then
+        local sys="$ANYFS_PATHS_MINGW32_SYSROOT"
+        local msys="$ANYFS_TOOLCHAINS_MSYS2_CROSS"
+        if [[ ! -f "$sys/lib/pkgconfig/glib-2.0.pc" || ! -f "$sys/lib/libwinwrap.a" ]]; then
+            echo "ERROR: no mingw32 XP overlay sysroot at $sys — run scripts/build_mingw32_sysroot.sh or scripts/fetch_sysroot.sh mingw32" >&2
+            return 1
+        fi
+        local bin_pfx="i686-w64-mingw32-"
+        if [[ -x "$msys/bin/i686-w64-mingw32-gcc" ]]; then
+            bin_pfx="$msys/bin/i686-w64-mingw32-"
+        fi
+        local dir="$SRC_DIR/.toolchain"
+        local ini="$dir/meson-cross-mingw32.ini"
+        mkdir -p "$dir"
+        cat > "$ini.tmp" <<EOF
+[binaries]
+c = '${bin_pfx}gcc'
+cpp = '${bin_pfx}g++'
+ar = '${bin_pfx}ar'
+strip = '${bin_pfx}strip'
+windres = '${bin_pfx}windres'
+pkg-config = '$SCRIPT_DIR/lib/mingw32-pkg-config.sh'
+exe_wrapper = 'wine'
+
+[built-in options]
+c_args = ['-I$sys/include', '-I$msys/mingw32/include']
+cpp_args = ['-I$sys/include', '-I$msys/mingw32/include']
+c_link_args = ['-L$sys/lib', '-L$msys/mingw32/lib', '-Wl,--undefined=_winwrap_static_redirects', '-lwinwrap', '-ladvapi32', '-static-libgcc', '-Wl,--subsystem,console:5.01', '-Wl,--major-os-version,5', '-Wl,--minor-os-version,1']
+cpp_link_args = ['-L$sys/lib', '-L$msys/mingw32/lib', '-Wl,--undefined=_winwrap_static_redirects', '-lwinwrap', '-ladvapi32', '-static-libgcc', '-Wl,--subsystem,console:5.01', '-Wl,--major-os-version,5', '-Wl,--minor-os-version,1']
+
+[properties]
+sys_root = '$msys/mingw32'
+
+[host_machine]
+system = 'windows'
+cpu_family = 'x86'
+cpu = 'i686'
+endian = 'little'
+EOF
+        if ! cmp -s "$ini.tmp" "$ini" 2>/dev/null; then
+            mv -f "$ini.tmp" "$ini"
+        else
+            rm -f "$ini.tmp"
+        fi
+        echo "$ini"
+        return
+    fi
+
     local template="$SCRIPT_DIR/cross-anyfs-$target.txt"
     local default_sysroot default_prefix
     default_sysroot="$(sed -n "s/^sys_root = '\\(.*\\)'\$/\\1/p" "$template")"
@@ -464,11 +512,16 @@ build_one() {
     if [[ $RECONFIGURE -eq 1 ]]; then
         rm -rf "$builddir"
     fi
-    # A build dir configured with another compiler (the old host-gcc layout)
-    # can't switch toolchains in place.
+    # A build dir configured with another compiler or cross file (e.g. old
+    # host-gcc layout or old cross-anyfs-mingw32.txt) can't switch in place.
     if [[ -n "$native_file" && -f "$builddir/meson-private/cmd_line.txt" ]] \
        && ! grep -qF "$native_file" "$builddir/meson-private/cmd_line.txt"; then
         echo "  $builddir was configured without $native_file — recreating"
+        rm -rf "$builddir"
+    fi
+    if [[ -n "$cross_file" && -f "$builddir/meson-private/cmd_line.txt" ]] \
+       && ! grep -qF "$cross_file" "$builddir/meson-private/cmd_line.txt"; then
+        echo "  $builddir was configured without $cross_file — recreating"
         rm -rf "$builddir"
     fi
     if [[ ! -d "$builddir/meson-info" ]]; then
@@ -536,16 +589,21 @@ for t in data:
     # ── Stage everything (exes + runtime DLLs) into <builddir>/bin/ ──
     stage_bin "$target" "$builddir" "$lkl_root" "$qbuild" "${out_files[@]}"
 
+    if [[ "$target" == mingw32 ]]; then
+        "$SCRIPT_DIR/check_winxp_abi.sh" "$builddir/bin" || return 1
+    fi
+
     echo
     echo "Outputs for $target (in $builddir/bin/):"
     ls -lh "$builddir/bin/" 2>/dev/null
 }
 
-# Discover the host sysroot a given mingw target installs DLLs into.
-# Returns empty string for linux-amd64.
+# Discover the host sysroot(s) a given mingw target installs DLLs into.
+# Returns colon-separated search roots (searched in order) or empty string for
+# linux-amd64. On mingw32 the XP overlay sysroot takes precedence over MSYS2.
 mingw_sysroot_for() {
     case "$1" in
-        mingw32) echo "$ANYFS_TOOLCHAINS_MSYS2_CROSS/mingw32" ;;
+        mingw32) echo "$ANYFS_PATHS_MINGW32_SYSROOT:$ANYFS_TOOLCHAINS_MSYS2_CROSS/mingw32" ;;
         mingw64) echo "$ANYFS_TOOLCHAINS_MSYS2_CROSS/mingw64" ;;
         *) echo "" ;;
     esac
@@ -553,23 +611,35 @@ mingw_sysroot_for() {
 
 # Pick the right objdump for inspecting PE imports.
 objdump_for() {
+    local tool=""
     case "$1" in
-        mingw32) echo "i686-w64-mingw32-objdump" ;;
-        mingw64) echo "x86_64-w64-mingw32-objdump" ;;
-        *) echo "" ;;
+        mingw32) tool="i686-w64-mingw32-objdump" ;;
+        mingw64) tool="x86_64-w64-mingw32-objdump" ;;
+        *) echo ""; return ;;
     esac
+    if [[ -x "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/$tool" ]]; then
+        echo "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/$tool"
+    else
+        echo "$tool"
+    fi
 }
 
-# Find a runtime DLL named $name in $sysroot/bin (msys2-cross convention).
+# Find a runtime DLL named $name in one or more colon-separated sysroot dirs.
 # Returns absolute path or empty string.
 find_sysroot_dll() {
-    local name="$1" sysroot="$2"
-    local p="$sysroot/bin/$name"
-    [[ -f "$p" ]] && { echo "$p"; return; }
-    # Some DLLs (libwinpthread, libgcc_s, libstdc++) live alongside the
-    # toolchain in lib/ when GCC is the supplier.
-    p="$sysroot/lib/$name"
-    [[ -f "$p" ]] && { echo "$p"; return; }
+    local name="$1" sysroots="$2"
+    local root p
+    local -a roots=()
+    IFS=':' read -ra roots <<< "$sysroots"
+    for root in "${roots[@]}"; do
+        [[ -n "$root" ]] || continue
+        p="$root/bin/$name"
+        [[ -f "$p" ]] && { echo "$p"; return; }
+        # Some DLLs (libwinpthread, libgcc_s, libstdc++) live alongside the
+        # toolchain in lib/ when GCC is the supplier.
+        p="$root/lib/$name"
+        [[ -f "$p" ]] && { echo "$p"; return; }
+    done
     echo ""
 }
 

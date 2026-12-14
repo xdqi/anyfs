@@ -1,15 +1,19 @@
+# Reference template for manual meson runs. scripts/build_anyfs.sh always
+# generates .toolchain/meson-cross-mingw32.ini dynamically so the mingw32 XP
+# overlay sysroot ($ANYFS_PATHS_MINGW32_SYSROOT), msys2-cross prefix, and
+# scripts/lib/mingw32-pkg-config.sh are resolved for the current checkout.
 [binaries]
 c = 'i686-w64-mingw32-gcc'
 cpp = 'i686-w64-mingw32-g++'
 ar = 'i686-w64-mingw32-ar'
 strip = 'i686-w64-mingw32-strip'
 windres = 'i686-w64-mingw32-windres'
-pkg-config = 'i686-w64-mingw32-pkg-config'
+pkg-config = 'scripts/lib/mingw32-pkg-config.sh'
 exe_wrapper = 'wine'
 
 [built-in options]
 c_args = ['-I/opt/msys2-cross/mingw32/include']
-c_link_args = ['-L/opt/msys2-cross/mingw32/lib']
+c_link_args = ['-L/opt/msys2-cross/mingw32/lib', '-Wl,--undefined=_winwrap_static_redirects', '-lwinwrap', '-ladvapi32', '-static-libgcc', '-Wl,--subsystem,console:5.01', '-Wl,--major-os-version,5', '-Wl,--minor-os-version,1']
 
 [properties]
 sys_root = '/opt/msys2-cross/mingw32'

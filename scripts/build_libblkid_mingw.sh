@@ -295,7 +295,17 @@ ls -la "$LIB/libblkid.a"
 SMOKE_SRC="$REPO_ROOT/patches/libblkid/smoke.c"
 if [[ -f "$SMOKE_SRC" ]]; then
     cp "$SMOKE_SRC" "$OUT_DIR/smoke.c"
-    "$CC" -g -O2 -I "$INC" "$OUT_DIR/smoke.c" "$LIB/libblkid.a" \
-          -lwinpthread -lws2_32 -static -o "$OUT_DIR/smoke.exe"
+    if [[ "$TARGET" == mingw32 && -f "$ANYFS_PATHS_MINGW32_SYSROOT/lib/libwinwrap.a" ]]; then
+        "$CC" -g -O2 -I "$INC" "$OUT_DIR/smoke.c" "$LIB/libblkid.a" \
+              -L"$ANYFS_PATHS_MINGW32_SYSROOT/lib" \
+              -Wl,--undefined=_winwrap_static_redirects -lwinwrap \
+              -lwinpthread -ladvapi32 -lws2_32 -static \
+              -Wl,--subsystem,console:5.01 \
+              -Wl,--major-os-version,5 -Wl,--minor-os-version,1 \
+              -o "$OUT_DIR/smoke.exe"
+    else
+        "$CC" -g -O2 -I "$INC" "$OUT_DIR/smoke.c" "$LIB/libblkid.a" \
+              -lwinpthread -lws2_32 -static -o "$OUT_DIR/smoke.exe"
+    fi
     echo "  -> $OUT_DIR/smoke.exe"
 fi

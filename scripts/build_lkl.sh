@@ -172,20 +172,55 @@ build_one() {
              ARCH=lkl "${cross_arg[@]}" "${cc_arg[@]}" clean || true
     fi
 
+    # Ensure ANYFS_TOOLCHAINS_MSYS2_CROSS/bin wins on PATH for mingw targets
+    # (supports isolated local toolchains without mutating /opt/msys2-cross).
+    local mingw_path_env=()
+    if [[ "$NAME" == mingw* && -d "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin" ]]; then
+        mingw_path_env=(PATH="$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin:$PATH")
+    fi
+
     # Upstream tools/lkl/lib/Build compiles virtio_net_wintap.o only under
     # LKL_HOST_CONFIG_NT64, whereas tools/lkl/include/lkl.h declares
     # lkl_netdev_wintap_create under LKL_HOST_CONFIG_NT, breaking tests/net-test.exe
-    # on mingw32. Build the libraries directly for mingw32; anyfs never uses net-test.
+    # on mingw32. Build liblkl.a via make and link liblkl.dll directly below so
+    # Windows XP SP3 link flags (libwinwrap.a + Subsystem 5.01) never leak into
+    # recursive kbuild.
     local make_targets=()
     if [[ "$NAME" == mingw32 ]]; then
-        make_targets=("$OUT/tools/lkl/liblkl.a" "$OUT/tools/lkl/lib/liblkl.dll")
+        if [[ ! -f "$ANYFS_PATHS_MINGW32_SYSROOT/lib/libwinwrap.a" ]]; then
+            echo "Error: mingw32 XP overlay sysroot missing at $ANYFS_PATHS_MINGW32_SYSROOT (lib/libwinwrap.a not found)." >&2
+            echo "       Run scripts/fetch_sysroot.sh mingw32 or scripts/build_mingw32_sysroot.sh first." >&2
+            return 1
+        fi
+        make_targets=("$OUT/tools/lkl/liblkl.a")
     fi
 
     # build_one runs as `if ! build_one …`, where bash suspends `set -e`:
     # without the explicit return a failed make still reports success.
-    OUTPUT="$OUT" make -C "$LINUX_DIR/tools/lkl" -j"$JOBS" \
+    env "${mingw_path_env[@]}" OUTPUT="$OUT" make -C "$LINUX_DIR/tools/lkl" -j"$JOBS" \
          ARCH=lkl "${cross_arg[@]}" "${cc_arg[@]}" "${kcflags_arg[@]}" \
          "${make_targets[@]}" || return 1
+
+    if [[ "$NAME" == mingw32 ]]; then
+        local lkl_dll="$OUT/tools/lkl/lib/liblkl.dll"
+        local winwrap_a="$ANYFS_PATHS_MINGW32_SYSROOT/lib/libwinwrap.a"
+        local lkl_cc="${CROSS}gcc"
+        [[ -x "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/${CROSS}gcc" ]] \
+            && lkl_cc="$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/${CROSS}gcc"
+        if [[ ! -f "$lkl_dll" || "$OUT/tools/lkl/liblkl.a" -nt "$lkl_dll" || "$winwrap_a" -nt "$lkl_dll" ]]; then
+            echo "  LINK $lkl_dll (Windows XP SP3 + libwinwrap.a)"
+            mkdir -p "$(dirname "$lkl_dll")"
+            "$lkl_cc" -shared -static-libgcc \
+                -Wl,--subsystem,windows:5.01 \
+                -Wl,--major-os-version,5 -Wl,--minor-os-version,1 \
+                -o "$lkl_dll" \
+                "$OUT/tools/lkl/lib/liblkl-in.o" "$OUT/tools/lkl/lib/lkl.o" \
+                -L"$ANYFS_PATHS_MINGW32_SYSROOT/lib" \
+                -Wl,--undefined=_winwrap_static_redirects -lwinwrap \
+                -ladvapi32 -lws2_32 -liphlpapi || return 1
+        fi
+        "$SCRIPT_DIR/check_winxp_abi.sh" "$lkl_dll" || return 1
+    fi
 
     echo
     echo "Output for lkl-$NAME:"

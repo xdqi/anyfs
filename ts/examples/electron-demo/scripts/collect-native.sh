@@ -33,11 +33,17 @@ dest="${1:?usage: collect-native.sh <linux|win32> [--arch=x64|ia32] <dest-dir>}"
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 ts_root="$(cd "$script_dir/../../.." && pwd)"
 repo_root="$(cd "$ts_root/.." && pwd)"
+if [[ -f "$repo_root/scripts/lib/config.sh" ]]; then
+    # shellcheck source=../../../../scripts/lib/config.sh
+    source "$repo_root/scripts/lib/config.sh"
+fi
 msys_prefix="${MSYS_PREFIX:-${ANYFS_TOOLCHAINS_MSYS2_CROSS:-/opt/msys2-cross}}"
+qemu_src="${QEMU_SRC:-${ANYFS_PATHS_QEMU_SRC:-$HOME/qemu}}"
 
 rm -rf "$dest"
 mkdir -p "$dest"
 
+dll_search_dirs=()
 case "$platform/$arch" in
 linux/x64)
     node="${ANYFS_NATIVE_NODE:-$ts_root/packages/anyfs-native/build/Release/anyfs_native.node}"
@@ -51,7 +57,8 @@ win32/x64)
     objdump_bin="${OBJDUMP:-$msys_prefix/bin/x86_64-w64-mingw32-objdump}"
     mingw="${MINGW_SYSROOT:-$msys_prefix/mingw64}"
     lkl_dir="${LKL_MINGW64:-$repo_root/lkl-mingw64}/tools/lkl/lib"
-    qemu_dir="${QEMU_BLD_MINGW64:-$HOME/qemu/build-anyfs-mingw64}"
+    qemu_dir="${QEMU_BLD_MINGW64:-$qemu_src/build-anyfs-mingw64}"
+    dll_search_dirs=("$lkl_dir" "$qemu_dir" "$mingw/bin")
     ;;
 win32/ia32)
     node="${ANYFS_NATIVE_NODE:-$ts_root/packages/anyfs-native/build-win32/anyfs_native.node}"
@@ -59,8 +66,14 @@ win32/ia32)
     strip_cmd=("${STRIP:-$msys_prefix/bin/i686-w64-mingw32-strip}" --strip-debug)
     objdump_bin="${OBJDUMP:-$msys_prefix/bin/i686-w64-mingw32-objdump}"
     mingw="${MINGW_SYSROOT:-$msys_prefix/mingw32}"
+    overlay_sysroot="${MINGW32_SYSROOT:-${ANYFS_PATHS_MINGW32_SYSROOT:-$repo_root/.toolchain/mingw32-sysroot}}"
+    [[ -d "$overlay_sysroot/bin" ]] || {
+        echo "collect-native: missing mingw32 XP overlay at $overlay_sysroot/bin" >&2
+        exit 1
+    }
     lkl_dir="${LKL_MINGW32:-$repo_root/lkl-mingw32}/tools/lkl/lib"
-    qemu_dir="${QEMU_BLD_MINGW32:-$HOME/qemu/build-anyfs-mingw32}"
+    qemu_dir="${QEMU_BLD_MINGW32:-$qemu_src/build-anyfs-mingw32}"
+    dll_search_dirs=("$lkl_dir" "$qemu_dir" "$overlay_sysroot/bin" "$mingw/bin")
     ;;
 *)
     echo "collect-native: unsupported platform/arch '$platform/$arch'" >&2
@@ -76,16 +89,16 @@ roots=("$dest/anyfs_native.node" "$dest/drivelist.node")
 
 if [[ "$platform" == win32 ]]; then
     OBJDUMP="$objdump_bin" bash "$script_dir/collect-win64-dlls.sh" "$dest" "${roots[@]}" -- \
-        "$lkl_dir" \
-        "$qemu_dir" \
-        "$mingw/bin"
+        "${dll_search_dirs[@]}"
 fi
 
 for f in "$dest"/*; do
     case "$f" in *.node|*.dll) "${strip_cmd[@]}" "$f" ;; esac
 done
 
-if [[ "$platform" == win32 ]]; then
+if [[ "$platform/$arch" == win32/ia32 ]]; then
+    "$repo_root/scripts/check_winxp_abi.sh" "$dest"
+elif [[ "$platform" == win32 ]]; then
     "$repo_root/scripts/check_win7_abi.sh" "$dest"
 fi
 

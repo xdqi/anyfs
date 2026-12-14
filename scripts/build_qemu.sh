@@ -152,7 +152,11 @@ configure_for() {
                 '--cpu=i386' \
                 '--disable-pixman' \
                 '--disable-png' \
+                '--enable-bzip2' \
+                '--enable-zstd' \
+                "--extra-cflags=-I$ANYFS_PATHS_MINGW32_SYSROOT/include" \
                 "--extra-cflags=-I$ANYFS_TOOLCHAINS_MSYS2_CROSS/mingw32/include" \
+                "--extra-ldflags=-L$ANYFS_PATHS_MINGW32_SYSROOT/lib" \
                 "--extra-ldflags=-L$ANYFS_TOOLCHAINS_MSYS2_CROSS/mingw32/lib"
             ;;
         mingw64)
@@ -196,14 +200,24 @@ configure_for() {
 linker_cc_for() {
     case "$1" in
         linux-amd64) echo "$SCRIPT_DIR/lib/zig-cc" ;;
-        mingw32)     echo "i686-w64-mingw32-gcc" ;;
-        mingw64)     echo "x86_64-w64-mingw32-gcc" ;;
+        mingw32)
+            if [[ -x "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/i686-w64-mingw32-gcc" ]]; then
+                echo "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/i686-w64-mingw32-gcc"
+            else
+                echo "i686-w64-mingw32-gcc"
+            fi ;;
+        mingw64)
+            if [[ -x "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/x86_64-w64-mingw32-gcc" ]]; then
+                echo "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/x86_64-w64-mingw32-gcc"
+            else
+                echo "x86_64-w64-mingw32-gcc"
+            fi ;;
     esac
 }
 
 # Link flags for the pkg-config modules ($2...) of target $1. linux-amd64
 # resolves against the static sysroot (--static: Libs.private pulls OpenSSL
-# into libcurl's line, etc.).
+# into libcurl's line, etc.). mingw32 resolves through the XP overlay wrapper.
 pkg_libs_for() {
     local target="$1"
     shift
@@ -211,7 +225,7 @@ pkg_libs_for() {
         linux-amd64)
             PKG_CONFIG_LIBDIR="$ANYFS_PATHS_LINUX_SYSROOT/lib/pkgconfig" \
                 pkg-config --static --libs "$@" ;;
-        mingw32) i686-w64-mingw32-pkg-config --libs "$@" ;;
+        mingw32) "$SCRIPT_DIR/lib/mingw32-pkg-config.sh" --libs "$@" ;;
         mingw64) x86_64-w64-mingw32-pkg-config --libs "$@" ;;
     esac
 }
@@ -235,7 +249,21 @@ extra_libs_for() {
             # failing at load time.
             printf '%s\n' "-L$ANYFS_PATHS_LINUX_SYSROOT/lib" "-laio" "-lbz2" "-lm" "-Wl,-z,defs"
             ;;
-        mingw32|mingw64)
+        mingw32)
+            # Windows XP SP3 target: overlay libwinwrap.a comes AFTER QEMU
+            # archives + static libcurl/openssl/zstd ($pkg_libs) + winpthread
+            # and BEFORE system import libraries (-ladvapi32 / -lkernel32) so
+            # both static_redirects.o (__imp__*) and plain_names.o win.
+            printf '%s\n' \
+                "-L$ANYFS_PATHS_MINGW32_SYSROOT/lib" \
+                "-L$ANYFS_TOOLCHAINS_MSYS2_CROSS/mingw32/lib" \
+                "-lpthread" "-lbz2" "-lm" \
+                "-Wl,--undefined=_winwrap_static_redirects" "-lwinwrap" \
+                "-ladvapi32" "-lws2_32" "-liphlpapi" \
+                "-Wl,--subsystem,windows:5.01" \
+                "-Wl,--major-os-version,5" "-Wl,--minor-os-version,1"
+            ;;
+        mingw64)
             # No native libaio on Windows; QEMU uses its win32 AIO emulation.
             # Linker needs explicit Win32 import libs because the QEMU configure
             # records those flags for the *final* executables, not for a
@@ -297,6 +325,27 @@ build_one() {
     # $PKG_CONFIG into config-meson.cross, the native file meson re-reads on
     # every regen, so a later ninja-triggered regen can't find host .pc files.
     local pkgcfg_env=()
+    local tool_path="$PATH"
+    if [[ "$target" == mingw* && -d "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin" ]]; then
+        tool_path="$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin:$PATH"
+    fi
+    if [[ "$target" == mingw32 ]]; then
+        if [[ ! -f "$ANYFS_PATHS_MINGW32_SYSROOT/lib/pkgconfig/glib-2.0.pc" \
+              || ! -f "$ANYFS_PATHS_MINGW32_SYSROOT/lib/libwinwrap.a" ]]; then
+            echo "ERROR: no mingw32 XP overlay sysroot at $ANYFS_PATHS_MINGW32_SYSROOT — run scripts/build_mingw32_sysroot.sh or scripts/fetch_sysroot.sh mingw32" >&2
+            return 1
+        fi
+        pkgcfg_env=(PATH="$tool_path" PKG_CONFIG="$SCRIPT_DIR/lib/mingw32-pkg-config.sh")
+        # A tree configured without the XP overlay pkg-config wrapper can't
+        # switch in place.
+        if [[ -f "$builddir/build.ninja" ]] \
+           && ! grep -qF "$SCRIPT_DIR/lib/mingw32-pkg-config.sh" "$builddir/config-meson.cross" 2>/dev/null; then
+            echo "  $builddir was not configured with mingw32-pkg-config.sh — recreating"
+            rm -rf "$builddir"
+        fi
+    elif [[ "$target" == mingw64 ]]; then
+        pkgcfg_env=(PATH="$tool_path")
+    fi
     if [[ "$target" == macos-* ]]; then
         local msys
         msys="$(macos_sysroot_for "$target")"
@@ -348,7 +397,7 @@ build_one() {
     fi
 
     # Build the static libs ---------------------------------------------------
-    ( cd "$builddir" && ninja -j"$JOBS" "${QEMU_LIBS[@]}" ) || return 1
+    ( cd "$builddir" && PATH="$tool_path" ninja -j"$JOBS" "${QEMU_LIBS[@]}" ) || return 1
 
     # Verify all libs are present before attempting the shared link.
     for lib in "${QEMU_LIBS[@]}"; do
@@ -384,7 +433,7 @@ build_one() {
     # pkg-config --libs may return zero entries if a module is missing — fail
     # loudly rather than producing an under-linked DLL.
     local pkg_libs
-    pkg_libs="$(pkg_libs_for "$target" "${pkg_mods[@]}")" || return 1
+    pkg_libs="$(PATH="$tool_path" pkg_libs_for "$target" "${pkg_mods[@]}")" || return 1
 
     echo "  linker: $cc"
     echo "  pkg modules: ${pkg_mods[*]}"
@@ -395,9 +444,16 @@ build_one() {
     # archive (no libgcc_s.dll.a), so -shared-libgcc would fail to find an
     # import library — embed it instead with -static-libgcc and a trailing
     # -lgcc_eh so emutls.o is pulled in after the QEMU libs that reference it.
-    local libgcc_flag=() libgcc_trailing=()
+    # On mingw32, also anchor libwinwrap.a BEFORE $pkg_libs because $pkg_libs
+    # pulls -liphlpapi/-ladvapi32 (whose post-XP imports winwrap redirects).
+    local libgcc_flag=() libgcc_trailing=() winwrap_pre=()
     case "$target" in
-        mingw32|mingw64)
+        mingw32)
+            libgcc_flag=("-static-libgcc")
+            libgcc_trailing=("-lgcc_eh")
+            winwrap_pre=("-L$ANYFS_PATHS_MINGW32_SYSROOT/lib" "-Wl,--undefined=_winwrap_static_redirects" "-lwinwrap")
+            ;;
+        mingw64)
             libgcc_flag=("-static-libgcc")
             libgcc_trailing=("-lgcc_eh")
             ;;
@@ -419,12 +475,15 @@ build_one() {
         "$builddir/libevent-loop-base.a" \
         -Wl,--end-group \
         "${libgcc_trailing[@]}" \
+        "${winwrap_pre[@]}" \
         $pkg_libs \
         "${extra_libs[@]}" || return 1
 
     if [[ "$target" == linux-amd64 ]]; then
         "$SCRIPT_DIR/check_linux_abi.sh" 2.11 "$out" || return 1
-    elif [[ "$target" == mingw* ]]; then
+    elif [[ "$target" == mingw32 ]]; then
+        "$SCRIPT_DIR/check_winxp_abi.sh" "$out" || return 1
+    elif [[ "$target" == mingw64 ]]; then
         "$SCRIPT_DIR/check_win7_abi.sh" "$out" || return 1
     fi
 

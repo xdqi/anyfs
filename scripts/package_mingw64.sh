@@ -23,13 +23,21 @@ for arg in "$@"; do
 done
 VERSION="${VERSION:-0.1.0}"
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib/config.sh
+source "$SCRIPT_DIR/lib/config.sh"
+
 case "$TARGET" in
-    mingw64) ARCH_LABEL="win64"; TITLE="Win64"; DEF_STRIP="x86_64-w64-mingw32-strip" ;;
-    mingw32) ARCH_LABEL="win32"; TITLE="Win32"; DEF_STRIP="i686-w64-mingw32-strip" ;;
+    mingw64) ARCH_LABEL="win64"; TITLE="Win64"; STRIP_NAME="x86_64-w64-mingw32-strip" ;;
+    mingw32) ARCH_LABEL="win32"; TITLE="Win32"; STRIP_NAME="i686-w64-mingw32-strip" ;;
     *)       echo "error: unsupported --target=$TARGET (use mingw64 or mingw32)" >&2; exit 2 ;;
 esac
+if [[ -x "$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/$STRIP_NAME" ]]; then
+    DEF_STRIP="$ANYFS_TOOLCHAINS_MSYS2_CROSS/bin/$STRIP_NAME"
+else
+    DEF_STRIP="$STRIP_NAME"
+fi
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILDDIR="${BUILDDIR:-$SCRIPT_DIR/../build-anyfs-$TARGET}"
 STRIP="${STRIP:-$DEF_STRIP}"
 OUTDIR="${OUTDIR:-/tmp/anyfs-$ARCH_LABEL}"
@@ -75,7 +83,11 @@ for f in "$OUTDIR"/*.exe "$OUTDIR"/*.dll; do
     "$STRIP" "$f"
 done
 
-"$SCRIPT_DIR/check_win7_abi.sh" "$OUTDIR"
+if [[ "$TARGET" == "mingw32" ]]; then
+    "$SCRIPT_DIR/check_winxp_abi.sh" "$OUTDIR"
+else
+    "$SCRIPT_DIR/check_win7_abi.sh" "$OUTDIR"
+fi
 
 # Tarball
 cd "$(dirname "$OUTDIR")"

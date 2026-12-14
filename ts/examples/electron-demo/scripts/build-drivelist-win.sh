@@ -22,6 +22,10 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
+if [[ -f "$REPO_ROOT/scripts/lib/config.sh" ]]; then
+    # shellcheck source=../../../../scripts/lib/config.sh
+    source "$REPO_ROOT/scripts/lib/config.sh"
+fi
 DRIVELIST_DIR="${DRIVELIST_DIR:-$(dirname "$REPO_ROOT")/drivelist-anyfs}"
 [[ -d "$DRIVELIST_DIR/src" ]] || { echo "build-drivelist-win: missing $DRIVELIST_DIR/src (run fetch-drivelist.sh)" >&2; exit 1; }
 
@@ -29,6 +33,8 @@ ELECTRON_VERSION="${ELECTRON_VERSION:-$(node "$SCRIPT_DIR/electron-version.mjs" 
 DIST_URL="${DIST_URL:-$(node "$SCRIPT_DIR/electron-version.mjs" --platform=win32 --dist-url)}"
 MSYS_PREFIX="${MSYS_PREFIX:-${ANYFS_TOOLCHAINS_MSYS2_CROSS:-/opt/msys2-cross}}"
 
+WINWRAP_LINK=()
+SUBSYS_LINK=()
 case "$ARCH" in
     x64)
         CROSS_PREFIX="${CROSS_PREFIX:-$MSYS_PREFIX/bin/x86_64-w64-mingw32-}"
@@ -39,6 +45,13 @@ case "$ARCH" in
         CROSS_PREFIX="${CROSS_PREFIX:-$MSYS_PREFIX/bin/i686-w64-mingw32-}"
         NODE_LIB_SUBDIR="win-x86"
         OUT="$DRIVELIST_DIR/build-win32"
+        OVERLAY_SYSROOT="${MINGW32_SYSROOT:-${ANYFS_PATHS_MINGW32_SYSROOT:-$REPO_ROOT/.toolchain/mingw32-sysroot}}"
+        [[ -f "$OVERLAY_SYSROOT/lib/libwinwrap.a" ]] || {
+            echo "build-drivelist-win: missing $OVERLAY_SYSROOT/lib/libwinwrap.a (run scripts/build_mingw32_sysroot.sh or scripts/fetch_sysroot.sh mingw32)" >&2
+            exit 1
+        }
+        WINWRAP_LINK=("-L$OVERLAY_SYSROOT/lib" "-Wl,--undefined=_winwrap_static_redirects" "-lwinwrap")
+        SUBSYS_LINK=("-Wl,--subsystem,windows:5.01" "-Wl,--major-os-version,5" "-Wl,--minor-os-version,1")
         ;;
     *)
         echo "build-drivelist-win: unsupported --arch=$ARCH (use x64 or ia32)" >&2
@@ -48,6 +61,9 @@ esac
 
 HEADER_CACHE="${HEADER_CACHE:-/tmp/electron-build-drivelist-$ARCH}"
 LLD_FAKEBIN="${LLD_FAKEBIN:-$MSYS_PREFIX/lld-bin}"
+if [[ ! -x "$LLD_FAKEBIN/ld.lld" && -x /opt/msys2-cross/lld-bin/ld.lld ]]; then
+    LLD_FAKEBIN=/opt/msys2-cross/lld-bin
+fi
 [[ -x "$LLD_FAKEBIN/ld.lld" ]] || {
     echo "build-drivelist-win: $LLD_FAKEBIN/ld.lld missing" >&2
     exit 1
@@ -97,9 +113,17 @@ echo ">>> Building drivelist.node ($ARCH, Electron v${ELECTRON_VERSION})"
     "$OUT/drivelist.o" "$OUT/device-descriptor.o" "$OUT/list.o" "$OUT/delayhook.o" \
     "$NODE_LIB" \
     -Wl,--delayload=node.exe \
+    "${WINWRAP_LINK[@]}" \
     -lkernel32 -lshell32 -lsetupapi -ladvapi32 -lole32 -luuid \
     -static-libgcc -static-libstdc++ \
+    "${SUBSYS_LINK[@]}" \
     -Wl,--export-all-symbols
+
+if [[ "$ARCH" == "ia32" ]]; then
+    "$REPO_ROOT/scripts/check_winxp_abi.sh" "$OUT/drivelist.node"
+else
+    "$REPO_ROOT/scripts/check_win7_abi.sh" "$OUT/drivelist.node"
+fi
 
 file "$OUT/drivelist.node"
 echo "OK -> $OUT/drivelist.node"
