@@ -40,6 +40,12 @@ echo ">>> Building anyfs_native.node against Electron v${ELECTRON_TARGET} header
 # itself (GLIBC_2.25), and zig links libc++ statically. LINK stays unset so
 # node-gyp links with $(CXX) — zig c++ is what pulls libc++ in.
 repo_root="$(cd ../../.. && pwd)"
+# shellcheck source=../../../scripts/lib/config.sh
+source "$repo_root/scripts/lib/config.sh"
+export LINUX_SRC="${LINUX_SRC:-$ANYFS_PATHS_LINUX_SRC}"
+export QEMU_SRC="${QEMU_SRC:-$ANYFS_PATHS_QEMU_SRC}"
+export QEMU_BLD_LINUX="${QEMU_BLD_LINUX:-$QEMU_SRC/build-anyfs-linux-amd64}"
+export ANYFS_LINUX_SYSROOT="${ANYFS_LINUX_SYSROOT:-$ANYFS_PATHS_LINUX_SYSROOT}"
 export CC="$repo_root/scripts/lib/zig-cc" CXX="$repo_root/scripts/lib/zig-c++"
 export ANYFS_ZIG_TARGET=x86_64-linux-gnu.2.25
 unset LINK

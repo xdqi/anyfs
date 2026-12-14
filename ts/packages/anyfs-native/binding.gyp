@@ -4,7 +4,7 @@
     "qemu_bld_linux": "<!(echo ${QEMU_BLD_LINUX:-${HOME}/qemu/build-anyfs-linux-amd64})",
     "qemu_src":       "<!(echo ${QEMU_SRC:-${HOME}/qemu})",
     "linux_src":      "<!(echo ${LINUX_SRC:-${HOME}/linux})",
-    "linux_sysroot":  "<!(echo ${ANYFS_LINUX_SYSROOT:-${XDG_CACHE_HOME:-${HOME}/.cache}/anyfs-linux-sysroot/x86_64-linux-gnu.2.11})"
+    "linux_sysroot":  "<!(sh -c 'if [ -n \"${ANYFS_LINUX_SYSROOT:-}\" ]; then echo \"$ANYFS_LINUX_SYSROOT\"; elif [ -d ../../../.toolchain/linux-sysroot/lib ]; then (cd ../../../.toolchain/linux-sysroot && pwd); else echo \"${XDG_CACHE_HOME:-${HOME}/.cache}/anyfs-linux-sysroot/x86_64-linux-gnu.2.11\"; fi')"
   },
   "targets": [
     {
