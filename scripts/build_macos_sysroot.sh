@@ -246,12 +246,14 @@ build_blkid() {
     echo "=== util-linux $UL_V (libblkid) ==="
     fetch "$UL_URL" "$UL_SHA" "$WORK/util-linux-$UL_V.tar.xz"
     unpack "$WORK/util-linux-$UL_V.tar.xz" "util-linux-$UL_V"
-    apply_patch "$WORK/util-linux-$UL_V" "util-linux-$UL_V-procfs-uint64.patch"
+    apply_patch "$WORK/util-linux-$UL_V" "util-linux-$UL_V-darwin-compat.patch"
     rm -rf "$WORK/util-linux-build"
     mkdir -p "$WORK/util-linux-build"
     cd "$WORK/util-linux-build"
     CFLAGS="$CFLAGS_BASE -Dcrc32c=anyfs_blkid_crc32c" \
     ac_cv_func_getttynam=no \
+    ac_cv_func_scandirat=no \
+    ac_cv_func_rpmatch=no \
     "$WORK/util-linux-$UL_V/configure" "${autoconf_host[@]}" \
         --prefix="$SYSROOT" --libdir="$SYSROOT/lib" \
         --enable-static --disable-shared --with-pic \

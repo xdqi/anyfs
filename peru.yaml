@@ -22,11 +22,11 @@ git module linux:
 
 git module qemu:
   url: https://gitlab.com/qemu-project/qemu.git
-  rev: 19def23adfcece2bc138cda371aa08299d574fe4  # tag v11.0.5 (annotated tag dereferenced to commit)
+  rev: d82d183997549b1c62836a19621dad1cb48fbaf5  # tag v11.1.4 (annotated tag dereferenced to commit)
 
 git module util-linux:
   url: https://github.com/util-linux/util-linux.git
-  rev: 0000ca30646d03f9dfbab9f62a5ce21a939c1018  # branch stable/v2.40
+  rev: d76cbf8f13e65ff657344f7f6a90042cf755ba59  # tag v2.42.4 (annotated tag dereferenced to commit)
 
 git module ksmbd-tools:
   url: https://github.com/cifsd-team/ksmbd-tools.git

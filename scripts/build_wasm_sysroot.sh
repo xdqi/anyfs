@@ -20,10 +20,10 @@
 #     meson subproject fallback (-Dforce_fallback_for=pcre2), pinned by
 #     glib's own subprojects/pcre2.wrap (10.46, sha256 in the wrap file).
 #     libpcre2-posix.a is installed but gets no .pc — matches the manifest.
-#   - glib 2.88.0 (incl. libgirepository-2.0.a via the default
+#   - glib 2.90.2 (incl. libgirepository-2.0.a via the default
 #     introspection=auto): meson cross build; exact option set recovered
 #     from build-wasm32/meson-info/intro-buildoptions.json.
-#   - blkid+uuid 2.40.4: util-linux tree via emconfigure (same approach as
+#   - blkid+uuid 2.42.4: util-linux tree via emconfigure (same approach as
 #     scripts/build_libblkid_wasm.sh, which remains as the thin
 #     blkid-only iteration helper), plus libuuid and the generated .pc
 #     files the hand-built sysroot carries.
@@ -88,7 +88,7 @@ NPROC="$(nproc)"
 source "$SCRIPT_DIR/lib/sysroot_sources.sh"   # version pins + fetch/unpack
 
 # ---------------------------------------------------------------------------
-# zlib 1.3.1
+# zlib
 # ---------------------------------------------------------------------------
 build_zlib() {
     echo "=== zlib $ZLIB_V ==="
@@ -125,7 +125,7 @@ build_bzip2() {
 }
 
 # ---------------------------------------------------------------------------
-# zstd 1.5.7 — lib/Makefile native targets (the hand-built tree shows the
+# zstd — lib/Makefile native targets (the hand-built tree shows the
 # obj/conf_*/static layout that Makefile produces).
 # ---------------------------------------------------------------------------
 build_zstd() {
@@ -141,7 +141,7 @@ build_zstd() {
 }
 
 # ---------------------------------------------------------------------------
-# libffi 3.5.2 — upstream wasm32 support via emconfigure; exact configure
+# libffi — upstream wasm32 support via emconfigure; exact configure
 # line recovered from the hand-built tree's config.log.
 # ---------------------------------------------------------------------------
 build_libffi() {
@@ -240,10 +240,10 @@ build_glib() {
 }
 
 # ---------------------------------------------------------------------------
-# blkid + uuid 2.40.4 — built from the util-linux tree (paths.util_linux in
+# blkid + uuid — built from the util-linux tree (paths.util_linux in
 # build.config.toml), same emconfigure approach as
 # scripts/build_libblkid_wasm.sh, extended with libuuid and the generated
-# pkgconfig files. The tree must be on the v2.40.4 release (stable/v2.40)
+# pkgconfig files. The tree must match UL_V in scripts/lib/sysroot_sources.sh
 # and have a generated ./configure (run autogen.sh once if not).
 # ---------------------------------------------------------------------------
 build_blkid() {
@@ -264,9 +264,13 @@ build_blkid() {
     cd "$WORK/util-linux-build"
     # Autoconf runtime probes can't execute cross binaries; emscripten's
     # musl provides these, so pre-seed the cache (see
-    # scripts/build_libblkid_wasm.sh for the full rationale).
+    # scripts/build_libblkid_wasm.sh for the full rationale). Also hide
+    # <sys/syscall.h>: emscripten ships it with internal __syscall_* names
+    # (e.g. SYS_fchmodat2) without a generic syscall() function, which breaks
+    # util-linux's inline syscall() wrappers in include/fileutils.h.
     export ac_cv_func_openat=yes ac_cv_func_fstatat=yes \
-           ac_cv_func_fdopendir=yes ac_cv_func_dirfd=yes
+           ac_cv_func_fdopendir=yes ac_cv_func_dirfd=yes \
+           ac_cv_header_sys_syscall_h=no
     # Rename libblkid's private crc32c so it can't clash with QEMU's in the
     # final anyfs.wasm link. Both define a global `crc32c`, and that link uses
     # -Wl,--allow-multiple-definition, so one wins for everybody. They are NOT

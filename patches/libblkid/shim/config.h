@@ -7,11 +7,11 @@
 /* Package metadata */
 #define PACKAGE "util-linux"
 #define PACKAGE_NAME "util-linux"
-#define PACKAGE_VERSION "2.41"
-#define PACKAGE_STRING "util-linux 2.41"
+#define PACKAGE_VERSION "2.42.4"
+#define PACKAGE_STRING "util-linux 2.42.4"
 #define PACKAGE_BUGREPORT "kzak@redhat.com"
-#define LIBBLKID_DATE "26-May-2026"
-#define LIBBLKID_VERSION "2.41.0"
+#define LIBBLKID_DATE "21-Sep-2026"
+#define LIBBLKID_VERSION "2.42.4"
 
 /* Locale dirs (unused, but referenced) */
 #define LOCALEDIR "/usr/share/locale"
@@ -202,6 +202,17 @@ static inline char *strsep(char **stringp, const char *delim)
 }
 #endif
 
+/* mingw libc lacks stpcpy(3) (used by lib/strv.c in util-linux 2.42+). */
+#ifndef HAVE_STPCPY_DECL
+#define HAVE_STPCPY_DECL 1
+static inline char *stpcpy(char *dest, const char *src)
+{
+	size_t n = strlen(src);
+	memcpy(dest, src, n + 1);
+	return dest + n;
+}
+#endif
+
 /* mingw lacks pread/pwrite (msvcrt only). util-linux uses pread64 in
  * many places. Mingw-w64 has pread() declared in unistd.h since 2018+ */
 /* mingw libc lacks fsync? Actually mingw provides _commit() but no
@@ -226,6 +237,12 @@ static inline int fsync(int fd) { return _commit(fd); }
 #endif
 #ifndef S_ISVTX
 # define S_ISVTX 0
+#endif
+#ifndef S_ISLNK
+# define S_ISLNK(m) 0
+#endif
+#ifndef S_ISSOCK
+# define S_ISSOCK(m) 0
 #endif
 #ifndef S_IRWXU
 # define S_IRWXU 0700

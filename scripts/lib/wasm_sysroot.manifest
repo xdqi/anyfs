@@ -12,23 +12,23 @@
 # for a fresh build from scripts/lib/sysroot_sources.sh.
 #
 # Version pins (from <sysroot>/lib/pkgconfig/*.pc):
-# blkid 2.40.4
-# gio-2.0 2.88.4
-# gio-unix-2.0 2.88.4
-# girepository-2.0 2.88.4
-# glib-2.0 2.88.4
-# gmodule-2.0 2.88.4
-# gmodule-export-2.0 2.88.4
-# gmodule-no-export-2.0 2.88.4
-# gobject-2.0 2.88.4
-# gthread-2.0 2.88.4
-# libffi 3.5.2
+# blkid 2.42.4
+# gio-2.0 2.90.2
+# gio-unix-2.0 2.90.2
+# girepository-2.0 2.90.2
+# glib-2.0 2.90.2
+# gmodule-2.0 2.90.2
+# gmodule-export-2.0 2.90.2
+# gmodule-no-export-2.0 2.90.2
+# gobject-2.0 2.90.2
+# gthread-2.0 2.90.2
+# libffi 3.8.3
 # libpcre2-16 10.46
 # libpcre2-32 10.46
 # libpcre2-8 10.46
-# libzstd 1.5.7
-# uuid 2.40.4
-# zlib 1.3.1
+# libzstd 1.6.0
+# uuid 2.42.4
+# zlib 1.4
 #
 # Expected static libs under <sysroot>/lib:
 libblkid.a

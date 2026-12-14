@@ -47,7 +47,7 @@ Both were reverse-engineered from the known-good hand-built sysroot and are
 applied by the recipe (see the comments in `build_glib()` in
 `scripts/build_wasm_sysroot.sh`):
 
-1. **`scripts/lib/glib-2.88.4-emscripten-fd-query-path.patch`** — Emscripten
+1. **`scripts/lib/glib-2.90.2-emscripten-fd-query-path.patch`** — Emscripten
    port patch applied to the glib tree before `meson setup` (rationale in the
    patch header).
 2. **config.h post-edit** — Emscripten's libc *declares* `posix_spawn{,p}`
@@ -64,9 +64,9 @@ applied by the recipe (see the comments in `build_glib()` in
 SYSROOT=/tmp/sysroot ./scripts/build_wasm_sysroot.sh
 ```
 
-Takes ~12 minutes. Requires emsdk (the recipe was validated with emcc 5.0.7
+Takes ~12 minutes. Requires emsdk (the recipe was validated with emcc 7.0.5
 — the same version `.github/workflows/wasm-sysroot.yml` pins), meson, ninja,
-pkg-config, and a util-linux v2.40.4 checkout with a generated `./configure`
+pkg-config, and a util-linux v2.42.4 checkout with a generated `./configure`
 (`./autogen.sh`); the tree is located via `paths.util_linux` or the `UL_SRC`
 env override. Full runs end with the manifest parity check and fail on any
 drift.

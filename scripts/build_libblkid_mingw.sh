@@ -185,6 +185,7 @@ SUPERB=(
     libblkid/src/superblocks/promise_raid.c
     libblkid/src/superblocks/reiserfs.c
     libblkid/src/superblocks/romfs.c
+    libblkid/src/superblocks/scoutfs.c
     libblkid/src/superblocks/silicon_raid.c
     libblkid/src/superblocks/squashfs.c
     libblkid/src/superblocks/stratis.c
@@ -222,6 +223,7 @@ LIBCOMMON=(
     lib/crc32c.c
     lib/crc64.c
     lib/c_strtod.c
+    lib/debug.c
     lib/encode.c
     lib/env.c
     lib/jsonwrt.c

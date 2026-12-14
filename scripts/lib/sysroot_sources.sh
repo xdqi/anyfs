@@ -37,28 +37,28 @@ unpack() {
 }
 
 # ── both sysroots ────────────────────────────────────────────────────────
-ZLIB_V=1.3.1
+ZLIB_V=1.4
 ZLIB_URL="https://github.com/madler/zlib/releases/download/v$ZLIB_V/zlib-$ZLIB_V.tar.gz"
 ZLIB_MIRROR="https://zlib.net/fossils/zlib-$ZLIB_V.tar.gz"
-ZLIB_SHA=9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
+ZLIB_SHA=02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
 BZ2_V=1.0.8
 BZ2_URL="https://sourceware.org/pub/bzip2/bzip2-$BZ2_V.tar.gz"
 BZ2_SHA=ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269
-ZSTD_V=1.5.7
+ZSTD_V=1.6.0
 ZSTD_URL="https://github.com/facebook/zstd/releases/download/v$ZSTD_V/zstd-$ZSTD_V.tar.gz"
-ZSTD_SHA=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
-FFI_V=3.5.2
+ZSTD_SHA=2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8
+FFI_V=3.8.3
 FFI_URL="https://github.com/libffi/libffi/releases/download/v$FFI_V/libffi-$FFI_V.tar.gz"
-FFI_SHA=f3a3082a23b37c293a4fcd1053147b371f2ff91fa7ea1b2a52e335676bac82dc
-GLIB_V=2.88.4
+FFI_SHA=ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2
+GLIB_V=2.90.2
 GLIB_URL="https://download.gnome.org/sources/glib/${GLIB_V%.*}/glib-$GLIB_V.tar.xz"
-GLIB_SHA=25fd169f3b2f91fe2391ad297883ce0fcf30c69fc789ffd1c9672d1332b1c5a8
+GLIB_SHA=edf473b4f5ee70a31d2410622ee605dc4a2c8c46dbc0ec53c9abbaf3960232fd
 # util-linux: the wasm recipe builds the peru checkout (paths.util_linux) and
 # checks it is at UL_V; the linux recipe uses the release tarball, which ships
 # a generated configure.
-UL_V=2.40.4
+UL_V=2.42.4
 UL_URL="https://www.kernel.org/pub/linux/utils/util-linux/v${UL_V%.*}/util-linux-$UL_V.tar.xz"
-UL_SHA=5c1daf733b04e9859afdc3bd87cc481180ee0f88b5c0946b16fdec931975fb79
+UL_SHA=fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec
 
 # ── linux sysroot (OpenSSL and curl: macos too) ──────────────────────────
 AIO_V=0.3.113
@@ -72,9 +72,9 @@ URING_SHA=8d052f2622dcb3678cbaee5ff582a87572672a6c0a56533cdda5b65cb636120a
 FUSE_V=3.18.3
 FUSE_URL="https://github.com/libfuse/libfuse/releases/download/fuse-$FUSE_V/fuse-$FUSE_V.tar.gz"
 FUSE_SHA=bcd19582c5e30f7fe45dd86a5540e998590aa01903afc7ebcbeea6c8ac5421ee
-OPENSSL_V=3.5.10
+OPENSSL_V=4.1.1
 OPENSSL_URL="https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_V/openssl-$OPENSSL_V.tar.gz"
-OPENSSL_SHA=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+OPENSSL_SHA=cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
 CURL_V=8.24.0
 CURL_URL="https://curl.se/download/curl-$CURL_V.tar.xz"
 CURL_SHA=fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174

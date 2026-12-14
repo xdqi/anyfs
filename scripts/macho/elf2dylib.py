@@ -333,12 +333,33 @@ def check_ld64_version(ld64):
                      "(set LD64=ld64.lld-19): LLD 20 reorders the __TEXT sections")
 
 
+def sanitize_libsystem_tbd(libsystem, workdir):
+    """Strip sub-architecture TAPI targets (e.g. arm64e.x1-macos from Zig
+    0.17.1 / macOS 27 SDK) that LLVM 19's ld64.lld TAPI parser rejects."""
+    with open(libsystem, "r") as f:
+        text = f.read()
+    if "arm64e." not in text:
+        return libsystem
+
+    def _filter_targets(m):
+        kept = [t.strip() for t in m.group(2).split(",")
+                if t.strip() and not re.match(r"^arm64e\.", t.strip())]
+        return f"targets:{m.group(1)}[ {', '.join(kept)} ]"
+
+    sanitized = re.sub(r"targets:(\s*)\[([^\]]+)\]", _filter_targets, text)
+    dst = os.path.join(workdir, "libSystem.tbd")
+    with open(dst, "w") as f:
+        f.write(sanitized)
+    return dst
+
+
 def link(asm, out, arch, min_os, install_name, libsystem, clang, ld64):
     obj = asm[:-2] + ".o"
+    tbd = sanitize_libsystem_tbd(libsystem, os.path.dirname(asm))
     run([clang, "-target", f"{ARCHES[arch][2]}-apple-macos{min_os}", "-c", asm, "-o", obj])
     run([ld64, "-arch", arch, "-platform_version", "macos", min_os, min_os, "-dylib",
          "-install_name", install_name, "-no_fixup_chains", "-adhoc_codesign",
-         "-o", out, obj, libsystem])
+         "-o", out, obj, tbd])
 
 
 def hexpair(t):

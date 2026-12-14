@@ -168,6 +168,16 @@ char *canonicalize_dm_name(const char *ptname)
 	(void)ptname;
 	return NULL;
 }
+char *ul_canonicalize_path(const char *path)
+{
+	(void)path;
+	return NULL;
+}
+char *ul_canonicalize_dm_name(const char *ptname)
+{
+	(void)ptname;
+	return NULL;
+}
 
 /* fileutils.c: only used to write the persistent cache file. */
 int mkstemp_cloexec(char *template_name)
@@ -239,6 +249,12 @@ int __sysfs_devname_to_devno(const char *prefix, const char *name,
 	return -1;
 }
 int sysfs_devno_is_dm_private(unsigned long long devno, char **uuid)
+{
+	(void)devno;
+	if (uuid) *uuid = NULL;
+	return 0;
+}
+int sysfs_devno_is_dm_hidden(unsigned long long devno, char **uuid)
 {
 	(void)devno;
 	if (uuid) *uuid = NULL;

@@ -83,7 +83,7 @@ if [[ ! -f "$BLD/config-host.mak" ]]; then
             --disable-gtk --disable-sdl --disable-opengl --disable-vnc \
             --disable-spice --disable-gnutls --disable-blkio --disable-numa \
             --disable-cap-ng --disable-seccomp --disable-libssh \
-            --disable-curl --disable-rbd --disable-glusterfs --disable-vde \
+            --disable-curl --disable-rbd --disable-vde \
             --disable-nettle --disable-gcrypt --disable-smartcard \
             --disable-usb-redir --disable-libudev --disable-fuse \
             --disable-libiscsi --disable-libnfs --disable-pixman \

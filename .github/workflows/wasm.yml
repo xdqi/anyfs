@@ -111,15 +111,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/emsdk
-          key: emsdk-5.0.7
+          key: emsdk-7.0.5
       - name: Install emsdk
         if: steps.cache-emsdk.outputs.cache-hit != 'true'
         run: |
           git clone --depth 1 https://github.com/emscripten-core/emsdk "$HOME/emsdk"
-          "$HOME/emsdk/emsdk" install 5.0.7
+          "$HOME/emsdk/emsdk" install 7.0.5
       - name: Activate emsdk
         run: |
-          "$HOME/emsdk/emsdk" activate 5.0.7
+          "$HOME/emsdk/emsdk" activate 7.0.5
           echo "EMSDK=$HOME/emsdk" >> "$GITHUB_ENV"
           echo "$HOME/emsdk" >> "$GITHUB_PATH"
           echo "$HOME/emsdk/upstream/emscripten" >> "$GITHUB_PATH"

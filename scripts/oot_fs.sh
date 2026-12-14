@@ -49,7 +49,7 @@ NTFSPLUS_REPO="https://github.com/namjaejeon/linux-ntfs"
 # deliberate, tested edit. CI's oot-fs cache key hashes this file, so moving
 # a pin also invalidates the cached checkouts.
 ZFS_REV="47e36ce1d587e8048b2a0596c4c95e95a932c99d"       # master, 2.4.99
-APFS_REV="80f5db04ecd3b240fee4c67829a5b5465f11f63f"      # v0.3.22
+APFS_REV="756ccb79a71c7de1dfbf9e074dda788c6a5ebe71"      # master (post-v0.3.22)
 NTFSPLUS_REV="fdfea0c9a7b4e294daffa839e76bb41d69ec192c"  # main
 
 die()  { echo "oot_fs: $*" >&2; exit 1; }
@@ -749,6 +749,32 @@ EOF
             { print }
         ' "$asml" > "$asml.new" && mv "$asml.new" "$asml"
         log "patched ZFS asm_linkage.h to drop ELF .type/.size on PE/COFF asm"
+    fi
+
+    # 4c. Same PE/COFF fix for setjmp_i386.S, which defines its own ENTRY /
+    #     SET_SIZE macros inline instead of including asm_linkage.h. Guard
+    #     the ELF-only .type and .size directives with __ELF__ for mingw32.
+    local sj32="$src/module/lua/setjmp/setjmp_i386.S"
+    if [[ -f "$sj32" ]] && ! grep -q 'anyfs-reader PE/COFF override' "$sj32"; then
+        awk '
+            /^#ifdef __i386__/ && !done {
+                print "/* anyfs-reader PE/COFF override: drop ELF-only .type/.size on mingw32 */"
+                print "#ifndef __ELF__"
+                print "#undef  ENTRY"
+                print "#define ENTRY(x) \\"
+                print "\t.text; \\"
+                print "\t.balign\t8; \\"
+                print "\t.globl\tx; \\"
+                print "x:"
+                print "#undef  SET_SIZE"
+                print "#define SET_SIZE(x)"
+                print "#endif /* !__ELF__ */"
+                print ""
+                done = 1
+            }
+            { print }
+        ' "$sj32" > "$sj32.new" && mv "$sj32.new" "$sj32"
+        log "patched ZFS setjmp_i386.S to drop ELF .type/.size on PE/COFF asm"
     fi
 
     # 4d. Insert a wasm32 branch into the ISA ladder in isa_defs.h so

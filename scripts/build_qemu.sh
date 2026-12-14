@@ -95,7 +95,7 @@ COMMON_CONFIGURE=(
     --disable-gtk --disable-sdl --disable-opengl --disable-vnc --disable-spice
     --disable-gnutls --disable-blkio --disable-numa
     --disable-cap-ng --disable-seccomp --disable-libssh --enable-curl
-    --disable-rbd --disable-glusterfs --disable-vde
+    --disable-rbd --disable-vde
     --disable-nettle --disable-gcrypt --disable-smartcard
     --disable-usb-redir --disable-libudev --disable-fuse
     --disable-libiscsi --disable-libnfs

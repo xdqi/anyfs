@@ -1,6 +1,6 @@
 --- a/meson.build
 +++ b/meson.build
-@@ -2734,9 +2734,16 @@
+@@ -2818,9 +2818,16 @@ subdir('glib')
  subdir('gobject')
  subdir('gthread')
  subdir('gmodule')

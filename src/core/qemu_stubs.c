@@ -7,9 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Trace DSTATE stubs - all disabled */
-uint16_t _TRACE_OBJECT_CLASS_DYNAMIC_CAST_ASSERT_DSTATE;
-uint16_t _TRACE_OBJECT_DYNAMIC_CAST_ASSERT_DSTATE;
+/* Trace DSTATE stubs - all disabled
+ * _TRACE_OBJECT_*_DSTATE are provided by libqemuutil's trace-qom.c.o since QEMU 11.1.
+ */
 uint16_t _TRACE_QIO_CHANNEL_FILE_NEW_FD_DSTATE;
 uint16_t _TRACE_QIO_CHANNEL_FILE_NEW_PATH_DSTATE;
 uint16_t _TRACE_QIO_CHANNEL_SOCKET_ACCEPT_COMPLETE_DSTATE;

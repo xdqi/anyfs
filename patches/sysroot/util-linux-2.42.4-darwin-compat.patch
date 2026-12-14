@@ -1,0 +1,36 @@
+Darwin compatibility fixes for util-linux 2.42.4 under Zig 0.17.1 (Clang 22):
+1. lib/fileutils.c: guard <sys/syscall.h> with HAVE_SYS_SYSCALL_H (matching
+   lib/randutils.c, lib/cpuset.c, and include/fileutils.h).
+2. lib/procfs.c: pass a uint64_t temporary to ul_strtou64() instead of
+   uintmax_t * (unsigned long vs unsigned long long on Darwin LP64).
+
+--- a/lib/fileutils.c
++++ b/lib/fileutils.c
+@@ -11,7 +11,9 @@
+ #include <unistd.h>
+ #include <sys/time.h>
+ #include <sys/resource.h>
++#ifdef HAVE_SYS_SYSCALL_H
+ #include <sys/syscall.h>
++#endif
+ #include <string.h>
+ #include <sys/wait.h>
+ #include <fcntl.h>
+--- a/lib/procfs.c
++++ b/lib/procfs.c
+@@ -192,8 +192,13 @@ int procfs_process_get_stat_nth(struct path_cxt *pc, int n, uintmax_t *re)
+ 	     tok = strtok_r(NULL, " ", &key)) {
+
+ 		i++;
+-		if (i == n)
+-			return ul_strtou64(tok, re, 10);
++		if (i == n) {
++			uint64_t val = 0;
++			int ret = ul_strtou64(tok, &val, 10);
++			if (!ret && re)
++				*re = val;
++			return ret;
++		}
+
+ 		/* skip rest of the process name */
+ 		if (i == 2 && (p = strrchr(key, ')')))
