@@ -731,10 +731,6 @@ if enable_ksmbd
     ksmbd_config_inc = include_directories('.')
 
     fastsync_srcs = ['src/ksmbd/fastsync_win.c']
-    fastsync_link_args = []
-    if host_machine.system() == 'windows'
-        fastsync_link_args += ['-lsynchronization']
-    endif
 
     lkl_ksmbd = executable('anyfs-ksmbd',
         'src/ksmbd/ksmbd_main.c',
@@ -748,7 +744,6 @@ if enable_ksmbd
         dependencies: [lkl_dep, glib_sys_dep2, thread_dep, host_proxy_dep,
                        anyfs_u8_dep, anyfs_u8_cli_dep],
         link_with: [ksmbd_tools_lib, anyfs_core],
-        link_args: fastsync_link_args,
         c_args: [
             '-DSYSCONFDIR="/etc"',
             '-DRUNSTATEDIR="/run"',

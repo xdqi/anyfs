@@ -75,6 +75,8 @@ for f in "$OUTDIR"/*.exe "$OUTDIR"/*.dll; do
     "$STRIP" "$f"
 done
 
+"$SCRIPT_DIR/check_win7_abi.sh" "$OUTDIR"
+
 # Tarball
 cd "$(dirname "$OUTDIR")"
 rm -f "$ARCHIVE"

@@ -1,0 +1,69 @@
+From: anyfs-reader <noreply@anyfs.invalid>
+Subject: [PATCH] block/curl: use Windows system CA store by default
+
+MSYS2 compiles libcurl with --with-ca-bundle=/mingw64/etc/ssl/certs/ca-bundle.crt,
+which does not exist on standalone Windows hosts and causes HTTPS opens to fail
+with CURLE_SSL_CACERT_BADFILE (77).
+
+When sslverify is enabled on Windows:
+- If CURL_CA_BUNDLE or SSL_CERT_FILE is explicitly set, load that file via
+  CreateFileW + CURLOPT_CAINFO_BLOB (supporting arbitrary Unicode paths) and
+  clear the compiled-in CURLOPT_CAINFO path.
+- Otherwise enable CURLSSLOPT_NATIVE_CA so OpenSSL loads Windows's ROOT and CA
+  system certificate stores (CRYPT32.dll, available since Win2000 / Win7+).
+
+--- a/block/curl.c
++++ b/block/curl.c
+@@ -476,6 +476,52 @@
+                              s->sslverify ? 2L : 0L)) {
+             goto err;
+         }
++#if defined(_WIN32) && defined(CURLSSLOPT_NATIVE_CA)
++        if (s->sslverify) {
++            const wchar_t *ca_env = _wgetenv(L"CURL_CA_BUNDLE");
++            if (!ca_env || !*ca_env) {
++                ca_env = _wgetenv(L"SSL_CERT_FILE");
++            }
++            if (ca_env && *ca_env) {
++                HANDLE h = CreateFileW(ca_env, GENERIC_READ, FILE_SHARE_READ,
++                                       NULL, OPEN_EXISTING,
++                                       FILE_ATTRIBUTE_NORMAL, NULL);
++                if (h == INVALID_HANDLE_VALUE) {
++                    goto err;
++                }
++                LARGE_INTEGER fsz;
++                if (!GetFileSizeEx(h, &fsz) || fsz.QuadPart <= 0 ||
++                    fsz.QuadPart > 16 * 1024 * 1024) {
++                    CloseHandle(h);
++                    goto err;
++                }
++                char *buf = g_malloc((size_t)fsz.QuadPart);
++                DWORD nread = 0;
++                BOOL ok = ReadFile(h, buf, (DWORD)fsz.QuadPart, &nread, NULL);
++                CloseHandle(h);
++                if (!ok || nread != (DWORD)fsz.QuadPart) {
++                    g_free(buf);
++                    goto err;
++                }
++                struct curl_blob blob = {
++                    .data = buf,
++                    .len = nread,
++                    .flags = CURL_BLOB_COPY,
++                };
++                CURLcode rc1 = curl_easy_setopt(state->curl, CURLOPT_CAINFO,
++                                                NULL);
++                CURLcode rc2 = curl_easy_setopt(state->curl,
++                                                CURLOPT_CAINFO_BLOB, &blob);
++                g_free(buf);
++                if (rc1 || rc2) {
++                    goto err;
++                }
++            } else if (curl_easy_setopt(state->curl, CURLOPT_SSL_OPTIONS,
++                                        (long)CURLSSLOPT_NATIVE_CA)) {
++                goto err;
++            }
++        }
++#endif
+         if (s->cookie) {
+             if (curl_easy_setopt(state->curl, CURLOPT_COOKIE, s->cookie)) {
+                 goto err;

@@ -188,7 +188,7 @@ $CXX -shared -o "$OUT/anyfs_native.node" \
   "$NODE_LIB" \
   -Wl,--delayload=node.exe \
   -pthread \
-  -lsynchronization -lws2_32 -liphlpapi \
+  -lws2_32 -liphlpapi \
   -lkernel32 -ladvapi32 -lole32 -luuid -lshell32 -luser32 \
   -static-libgcc -static-libstdc++ \
   -Wl,--export-all-symbols

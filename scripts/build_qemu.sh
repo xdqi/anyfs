@@ -240,12 +240,12 @@ extra_libs_for() {
             # Linker needs explicit Win32 import libs because the QEMU configure
             # records those flags for the *final* executables, not for a
             # standalone shared link:
-            #   -lpthread        winpthread (clock_gettime, qemu thread shims)
-            #   -lpathcch        PathCchSkipRoot (cutils.c)
-            #   -lsynchronization WaitOnAddress / WakeByAddress* (futex shim)
+            #   -lpthread            winpthread (clock_gettime, qemu thread shims)
             #   -lws2_32/-liphlpapi  network helpers pulled in by URI parsers
+            # Note: -lpathcch and -lsynchronization are intentionally omitted
+            # (0018-win7-compat.patch removes static Win8+ API-set imports).
             printf '%s\n' \
-                "-lpthread" "-lpathcch" "-lsynchronization" \
+                "-lpthread" \
                 "-lws2_32" "-liphlpapi" "-lbz2" "-lm"
             ;;
     esac
@@ -424,6 +424,8 @@ build_one() {
 
     if [[ "$target" == linux-amd64 ]]; then
         "$SCRIPT_DIR/check_linux_abi.sh" 2.11 "$out" || return 1
+    elif [[ "$target" == mingw* ]]; then
+        "$SCRIPT_DIR/check_win7_abi.sh" "$out" || return 1
     fi
 
     echo "Built: $(ls -lh "$out" | awk '{print $5, $NF}')"

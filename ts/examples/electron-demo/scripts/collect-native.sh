@@ -85,5 +85,9 @@ for f in "$dest"/*; do
     case "$f" in *.node|*.dll) "${strip_cmd[@]}" "$f" ;; esac
 done
 
+if [[ "$platform" == win32 ]]; then
+    "$repo_root/scripts/check_win7_abi.sh" "$dest"
+fi
+
 echo "collect-native: $platform/$arch payload in $dest"
 ls -l "$dest"

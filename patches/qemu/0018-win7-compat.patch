@@ -1,0 +1,301 @@
+From: anyfs-reader <noreply@anyfs.invalid>
+Subject: [PATCH] win32: restore Windows 7 SP1 compatibility
+
+Drop QEMU's two static Win8+ API-set dependencies so libanyfs-qemublk.dll
+loads cleanly on Windows 7 SP1 (NT 6.1):
+- Lower _WIN32_WINNT in include/qemu/osdep.h from 0x0602 to 0x0601.
+- Replace PathCchSkipRoot() in util/cutils.c with a small inline helper and
+  drop -lpathcch.
+- Resolve WaitOnAddress/WakeByAddressSingle/WakeByAddressAll dynamically at
+  runtime in util/qemu-thread-win32.c (falling back to a hashed SRWLOCK +
+  CONDITION_VARIABLE table on Windows 7) and drop -lsynchronization (which
+  also stops mingw-w64's libsynchronization.a from redirecting Sleep and
+  condition-variable imports to api-ms-win-core-synch-l1-2-0.dll).
+
+--- a/include/qemu/futex.h
++++ b/include/qemu/futex.h
+@@ -56,22 +56,12 @@
+     }
+ }
+ #elif defined(CONFIG_WIN32)
+-#include <synchapi.h>
+-
+-static inline void qemu_futex_wake_all(void *f)
+-{
+-    WakeByAddressAll(f);
+-}
+-
+-static inline void qemu_futex_wake_single(void *f)
+-{
+-    WakeByAddressSingle(f);
+-}
+-
+-static inline void qemu_futex_wait(void *f, unsigned val)
+-{
+-    WaitOnAddress(f, &val, sizeof(val), INFINITE);
+-}
++/* Implemented in util/qemu-thread-win32.c: resolves WaitOnAddress /
++ * WakeByAddress* dynamically on Win8+ and falls back to SRWLOCK +
++ * CONDITION_VARIABLE buckets on Windows 7 SP1. */
++void qemu_futex_wake_all(void *f);
++void qemu_futex_wake_single(void *f);
++void qemu_futex_wait(void *f, unsigned val);
+ #else
+ #undef HAVE_FUTEX
+ #endif
+--- a/include/qemu/osdep.h
++++ b/include/qemu/osdep.h
+@@ -79,7 +79,7 @@
+ #ifdef _WIN32
+ /* as defined in sdkddkver.h */
+ #ifndef _WIN32_WINNT
+-#define _WIN32_WINNT 0x0602 /* Windows 8 API (should be >= the one from glib) */
++#define _WIN32_WINNT 0x0601 /* Windows 7 API (should be >= the one from glib) */
+ #endif
+ /* reduces the number of implicitly included headers */
+ #ifndef WIN32_LEAN_AND_MEAN
+--- a/meson.build
++++ b/meson.build
+@@ -832,16 +832,12 @@
+ emulator_link_args = []
+ midl = not_found
+ widl = not_found
+-pathcch = not_found
+-synchronization = not_found
+ host_dsosuf = '.so'
+ if host_os == 'windows'
+   midl = find_program('midl', required: false)
+   widl = find_program('widl', required: false)
+ 
+   # MinGW uses lowercase for library names
+-  pathcch = cc.find_library('pathcch', required: true)
+-  synchronization = cc.find_library('synchronization', required: true)
+   socket = cc.find_library('ws2_32', required: true)
+   winmm = cc.find_library('winmm', required: true)
+ 
+--- a/util/cutils.c
++++ b/util/cutils.c
+@@ -44,7 +44,6 @@
+ #endif
+ 
+ #ifdef G_OS_WIN32
+-#include <pathcch.h>
+ #include <wchar.h>
+ #endif
+ 
+@@ -1131,6 +1130,78 @@
+ #endif
+ }
+ 
++#ifdef G_OS_WIN32
++/* Inline replacement for Win8+ PathCchSkipRoot() so util does not depend on
++ * api-ms-win-core-path-l1-1-0.dll. */
++static bool win32_skip_root(PCWSTR path, PCWSTR *out)
++{
++    PCWSTR p = path;
++
++    if (!p || !*p) {
++        return false;
++    }
++    /* Extended-length prefix: \\?\UNC\server\share[\] or \\?\X:\ */
++    if ((p[0] == L'\\' || p[0] == L'/') && (p[1] == L'\\' || p[1] == L'/') &&
++        p[2] == L'?' && (p[3] == L'\\' || p[3] == L'/')) {
++        p += 4;
++        if ((p[0] == L'U' || p[0] == L'u') &&
++            (p[1] == L'N' || p[1] == L'n') &&
++            (p[2] == L'C' || p[2] == L'c') &&
++            (p[3] == L'\\' || p[3] == L'/')) {
++            p += 4;
++            while (*p && *p != L'\\' && *p != L'/') {
++                p++;
++            }
++            if (*p == L'\\' || *p == L'/') {
++                p++;
++            }
++            while (*p && *p != L'\\' && *p != L'/') {
++                p++;
++            }
++            if (*p == L'\\' || *p == L'/') {
++                p++;
++            }
++            *out = p;
++            return true;
++        }
++    }
++    /* UNC path: \\server\share[\] */
++    if ((p[0] == L'\\' || p[0] == L'/') && (p[1] == L'\\' || p[1] == L'/')) {
++        p += 2;
++        while (*p && *p != L'\\' && *p != L'/') {
++            p++;
++        }
++        if (*p == L'\\' || *p == L'/') {
++            p++;
++        }
++        while (*p && *p != L'\\' && *p != L'/') {
++            p++;
++        }
++        if (*p == L'\\' || *p == L'/') {
++            p++;
++        }
++        *out = p;
++        return true;
++    }
++    /* Drive root: X: or X:\ */
++    if (((p[0] >= L'A' && p[0] <= L'Z') || (p[0] >= L'a' && p[0] <= L'z')) &&
++        p[1] == L':') {
++        p += 2;
++        if (*p == L'\\' || *p == L'/') {
++            p++;
++        }
++        *out = p;
++        return true;
++    }
++    /* Leading root slash: \foo or /foo */
++    if (*p == L'\\' || *p == L'/') {
++        *out = p + 1;
++        return true;
++    }
++    return false;
++}
++#endif
++
+ char *get_relocated_path(const char *dir)
+ {
+     size_t prefix_len = strlen(CONFIG_PREFIX);
+@@ -1151,7 +1222,7 @@
+         mbsrtowcs(wdir, &src, size, &(mbstate_t){0});
+ 
+         PCWSTR wdir_skipped_root;
+-        if (PathCchSkipRoot(wdir, &wdir_skipped_root) == S_OK) {
++        if (win32_skip_root(wdir, &wdir_skipped_root)) {
+             char *cursor;
+             size = wcsrtombs(NULL, &wdir_skipped_root, 0, &(mbstate_t){0});
+             g_string_set_size(result, result->len + size);
+--- a/util/meson.build
++++ b/util/meson.build
+@@ -24,7 +24,7 @@
+   util_ss.add(files('event_notifier-win32.c'))
+   util_ss.add(files('oslib-win32.c'))
+   util_ss.add(files('qemu-thread-win32.c'))
+-  util_ss.add(winmm, pathcch, synchronization)
++  util_ss.add(winmm)
+ endif
+ util_ss.add(when: linux_io_uring, if_true: files('fdmon-io_uring.c'))
+ if glib_has_gslice
+--- a/util/qemu-thread-win32.c
++++ b/util/qemu-thread-win32.c
+@@ -13,6 +13,8 @@
+ 
+ #include "qemu/osdep.h"
+ #include "qemu/thread.h"
++#include "qemu/atomic.h"
++#include "qemu/futex.h"
+ #include "qemu/notify.h"
+ #include "qemu-thread-common.h"
+ #include <process.h>
+@@ -452,3 +454,105 @@
+     g_strlcpy(namebuf, "unnamed", G_N_ELEMENTS(namebuf));
+     return namebuf;
+ }
++
++/*
++ * Win8+ WaitOnAddress / WakeByAddress* resolved dynamically so
++ * libanyfs-qemublk.dll has no static import from api-ms-win-core-synch-l1-2-0.dll
++ * and still runs on Windows 7 SP1 (falling back to a hashed SRWLOCK +
++ * CONDITION_VARIABLE table).
++ */
++typedef BOOL (WINAPI *pWaitOnAddress)(volatile VOID *Address,
++                                      PVOID CompareAddress,
++                                      SIZE_T AddressSize,
++                                      DWORD dwMilliseconds);
++typedef VOID (WINAPI *pWakeByAddressSingle)(PVOID Address);
++typedef VOID (WINAPI *pWakeByAddressAll)(PVOID Address);
++
++static pWaitOnAddress WaitOnAddressFunc;
++static pWakeByAddressSingle WakeByAddressSingleFunc;
++static pWakeByAddressAll WakeByAddressAllFunc;
++
++static bool load_futex_funcs(void)
++{
++    static gsize init_once = 0;
++
++    if (g_once_init_enter(&init_once)) {
++        HMODULE mod = LoadLibraryW(L"api-ms-win-core-synch-l1-2-0.dll");
++        if (mod) {
++            pWaitOnAddress wait_fn =
++                (pWaitOnAddress)(void *)GetProcAddress(mod, "WaitOnAddress");
++            pWakeByAddressSingle wake1_fn =
++                (pWakeByAddressSingle)(void *)GetProcAddress(mod, "WakeByAddressSingle");
++            pWakeByAddressAll wakea_fn =
++                (pWakeByAddressAll)(void *)GetProcAddress(mod, "WakeByAddressAll");
++            if (wait_fn && wake1_fn && wakea_fn) {
++                WaitOnAddressFunc = wait_fn;
++                WakeByAddressSingleFunc = wake1_fn;
++                WakeByAddressAllFunc = wakea_fn;
++            }
++        }
++        g_once_init_leave(&init_once, 1);
++    }
++    return WaitOnAddressFunc != NULL;
++}
++
++#define QEMU_WIN32_FUTEX_BUCKETS 64
++
++typedef struct {
++    SRWLOCK lock;
++    CONDITION_VARIABLE cv;
++} QemuWin32FutexBucket;
++
++/* Zero-initialized SRWLOCK_INIT and CONDITION_VARIABLE_INIT are both {0}. */
++static QemuWin32FutexBucket win32_futex_buckets[QEMU_WIN32_FUTEX_BUCKETS];
++
++static inline QemuWin32FutexBucket *win32_futex_bucket(void *f)
++{
++    uintptr_t h = (uintptr_t)f;
++    h ^= h >> 12;
++    h ^= h >> 6;
++    return &win32_futex_buckets[h & (QEMU_WIN32_FUTEX_BUCKETS - 1)];
++}
++
++void qemu_futex_wake_all(void *f)
++{
++    if (load_futex_funcs()) {
++        WakeByAddressAllFunc(f);
++        return;
++    }
++    QemuWin32FutexBucket *b = win32_futex_bucket(f);
++    smp_mb();
++    AcquireSRWLockExclusive(&b->lock);
++    WakeAllConditionVariable(&b->cv);
++    ReleaseSRWLockExclusive(&b->lock);
++}
++
++void qemu_futex_wake_single(void *f)
++{
++    if (load_futex_funcs()) {
++        WakeByAddressSingleFunc(f);
++        return;
++    }
++    /* Multiple addresses can hash to the same bucket, so wake all waiters
++     * on the bucket; callers already tolerate spurious wakeups. */
++    QemuWin32FutexBucket *b = win32_futex_bucket(f);
++    smp_mb();
++    AcquireSRWLockExclusive(&b->lock);
++    WakeAllConditionVariable(&b->cv);
++    ReleaseSRWLockExclusive(&b->lock);
++}
++
++void qemu_futex_wait(void *f, unsigned val)
++{
++    if (load_futex_funcs()) {
++        WaitOnAddressFunc(f, &val, sizeof(val), INFINITE);
++        return;
++    }
++    QemuWin32FutexBucket *b = win32_futex_bucket(f);
++    AcquireSRWLockExclusive(&b->lock);
++    smp_mb();
++    if (qatomic_read((unsigned *)f) == val) {
++        SleepConditionVariableSRW(&b->cv, &b->lock, INFINITE, 0);
++    }
++    ReleaseSRWLockExclusive(&b->lock);
++}

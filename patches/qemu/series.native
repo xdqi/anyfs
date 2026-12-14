@@ -7,3 +7,5 @@
 0016-file-posix-darwin-sys-mount.patch
 0014-osdep-darwin-jit-write-protect-availability.patch
 0017-file-posix-statx-syscall.patch
+0018-win7-compat.patch
+0019-curl-win32-native-ca.patch
